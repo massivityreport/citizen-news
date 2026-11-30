@@ -260,7 +260,7 @@ describe("Revoir et valider", () => {
     await click("Revoir et valider");
     expect(screen.getByRole("heading", { level: 2, name: "Revoir et valider" })).toBeInTheDocument();
     expect(screen.getByText(/Pour que votre une compte, enregistrez-la avec votre e-mail/)).toBeInTheDocument();
-    expect(within(review()).getAllByRole("listitem")).toHaveLength(10);
+    expect(review().querySelector("ol")!.children).toHaveLength(10); // les dix places (les médias ont leurs propres listes)
     await userEvent.type(screen.getByLabelText("Adresse e-mail"), "moi@exemple.fr");
     await click("Recevoir un lien");
     expect(await screen.findByText(/Un lien vous a été envoyé : ouvrez-le \(même dans un autre navigateur, votre brouillon est joint\)/)).toBeInTheDocument();
@@ -286,6 +286,74 @@ describe("Revoir et valider", () => {
     expect(within(review()).getByRole("link", { name: /Comment ça marche/ })).toHaveAttribute("href", "/comment-ca-marche");
     expect(screen.queryByRole("button", { name: /Enregistrer/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Adresse e-mail")).not.toBeInTheDocument();
+  });
+
+  it("une incomplète : « Valider » ouvre une confirmation, puis la une est validée telle quelle", async () => {
+    mount({ une: une([1, 2, 3]) });
+    await heading(1);
+    await saved();
+    await click("Revoir et valider");
+    await click("Valider ma une (3/10)");
+    const dialog = screen.getByRole("dialog", { name: "Valider une une incomplète ?" });
+    expect(dialog).toHaveTextContent(/Votre une compte 3 sujets sur 10\. Elle comptera telle quelle/);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Valider avec 3 sujets" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText(/Une validée : elle comptera avec ses 3 sujets à \d+ h/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Valider ma une/ })).not.toBeInTheDocument();
+  });
+
+  it("confirmation : Échap ne valide pas, « Compléter ma une » ramène aux sujets", async () => {
+    mount({ une: une([1]) });
+    await heading(1);
+    await saved();
+    await click("Revoir et valider");
+    await click("Valider ma une (1/10)");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText(/Votre une est enregistrée/)).toBeInTheDocument();
+    await click("Valider ma une (1/10)");
+    await click("Compléter ma une");
+    expect(screen.queryByRole("region", { name: "Revoir et valider" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Composer ma une" })).toBeInTheDocument();
+  });
+
+  it("une pleine : validée sans confirmation", async () => {
+    mount({ une: une([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), routes: { "GET /api/topics/pool": () => res(200, pool(Array.from({ length: 10 }, (_, i) => i + 1))) } });
+    await heading(1);
+    await saved();
+    await click("Revoir et valider");
+    await click("Valider ma une (10/10)");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByText(/Une validée : elle comptera avec ses 10 sujets/)).toBeInTheDocument();
+  });
+
+  it("une vide : « Valider » désactivé", async () => {
+    mount({ une: une([]) });
+    await heading(1);
+    await saved();
+    await click("Revoir et valider");
+    expect(screen.getByRole("button", { name: "Valider ma une (0/10)" })).toBeDisabled();
+  });
+
+  it("chaque sujet de la une montre son image", async () => {
+    mount({
+      une: une([1, 2]),
+      routes: { "GET /api/topics/pool": () => res(200, { ...pool(IDS), items: pool(IDS).items.map((t) => (t.id === 1 ? { ...t, image_url: "https://img.example/1.jpg" } : t)) }) },
+    });
+    await heading(1);
+    await saved();
+    await click("Revoir et valider");
+    const img = within(review()).getByRole("img", { name: "Illustration : Sujet 1" });
+    expect(img).toHaveAttribute("src", "https://img.example/1.jpg");
+    expect(within(review()).getAllByRole("img")).toHaveLength(1);
+  });
+
+  it("sans compte, une incomplète : elle comptera quand même", async () => {
+    draftStore.set({ editionDate: "2026-11-27", ids: [2] });
+    mount({ me: false });
+    await heading(1);
+    await click("Revoir et valider");
+    expect(screen.getByText(/Même incomplète, elle comptera/)).toBeInTheDocument();
   });
 
   it("retirer depuis la vue détaillée", async () => {

@@ -186,6 +186,7 @@ export interface AdminPreviewItem {
   updated_at: string;
   tied_with: number[];
   broken_by: TieCriterion | null;
+  image_url: string | null;
 }
 
 export interface AdminPreviewTie {

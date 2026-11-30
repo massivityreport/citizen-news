@@ -20,7 +20,7 @@ def _item(t: RankedTopic) -> AdminItem:
     return AdminItem(
         rank=t.rank, topic_id=t.topic_id, title=t.title, approvals=t.score, proportion=round(t.proportion, 3),
         source_count=t.source_count, article_count=t.article_count, updated_at=t.updated_at,
-        tied_with=t.tied_with, broken_by=t.broken_by,
+        tied_with=t.tied_with, broken_by=t.broken_by, image_url=t.image_url,
     )
 
 

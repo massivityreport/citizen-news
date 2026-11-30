@@ -13,7 +13,7 @@ const open = () => renderWithProviders(<AppRoutes />, "/admin/apercu");
 
 const item = (rank: number, over: Partial<AdminPreviewItem> = {}): AdminPreviewItem => ({
   rank, topic_id: rank, title: `Sujet ${rank}`, approvals: 100 - rank, proportion: (100 - rank) / 200, source_count: 4,
-  article_count: 8, updated_at: "2026-11-27T08:00:00Z", tied_with: [], broken_by: null, ...over,
+  article_count: 8, updated_at: "2026-11-27T08:00:00Z", tied_with: [], broken_by: null, image_url: null, ...over,
 });
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => item(from + i));
 const preview = (over: Partial<AdminPreview> = {}): AdminPreview => ({
@@ -89,6 +89,15 @@ describe("aperçu de la une", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("franchit la coupure");
     expect(alert).toHaveTextContent(/10e et le 11e rang/);
+  });
+
+  it("vignette de l’image du sujet, rien sans image", async () => {
+    const topics = [item(1, { image_url: "https://img.example/1.jpg" }), ...range(2, 10)];
+    stubFetch({ ...ME, "GET /api/admin/edition/preview": () => res(200, preview({ topics })) });
+    open();
+    const img = await screen.findByRole("img", { name: "Illustration : Sujet 1" });
+    expect(img).toHaveAttribute("src", "https://img.example/1.jpg");
+    expect(screen.getAllByRole("img")).toHaveLength(1);
   });
 
   it("aucune une enregistrée : état vide", async () => {

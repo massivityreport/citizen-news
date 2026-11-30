@@ -1,5 +1,6 @@
 import { useAdminPreview } from "../../api/hooks";
 import type { AdminPreview, AdminPreviewItem, AdminPreviewTie, TieCriterion } from "../../api/types";
+import { TopicImage } from "../../components/TopicImage";
 import { usePageTitle } from "../../components/usePageTitle";
 import { formatEditionDate, formatFull, formatPercent, plural } from "../../lib/format";
 import styles from "./Admin.module.css";
@@ -16,7 +17,12 @@ function ItemRows({ items, titles }: { items: AdminPreviewItem[]; titles: Map<nu
       {items.map((t) => (
         <tr key={t.topic_id}>
           <td className={styles.num}>{t.rank}</td>
-          <th scope="row">{t.title}</th>
+          <th scope="row">
+            <span className={styles.topicCell}>
+              <TopicImage key={t.topic_id} url={t.image_url} title={t.title} thumb />
+              <span>{t.title}</span>
+            </span>
+          </th>
           <td className={styles.num}>{t.approvals}</td>
           <td className={styles.num}>{formatPercent(t.proportion)}</td>
           <td className={styles.num}>{t.source_count}</td>

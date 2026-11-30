@@ -3,11 +3,11 @@
 from datetime import UTC, date, datetime
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 
 from app.db import get_engine
 from app.deps import clock
-from app.models import Edition, EditionTopic, MediaSource, Selection
+from app.models import Article, Edition, EditionTopic, MediaSource, Selection
 from app.services import admin_editions, aggregation
 from app.services.edition_close import close_due_edition
 from tests.helpers import make_accounts, make_sources, make_topic, put_une
@@ -18,7 +18,7 @@ URL = "/api/admin/edition/preview"
 NOW = datetime(2026, 11, 27, 10, 0, tzinfo=UTC)  # winter: closes at 16:00 UTC
 DAY = date(2026, 11, 27)
 CLOSING = datetime(2026, 11, 27, 16, 0, tzinfo=UTC)
-ITEM_KEYS = {"rank", "topic_id", "title", "approvals", "proportion", "source_count", "article_count", "updated_at", "tied_with", "broken_by"}
+ITEM_KEYS = {"rank", "topic_id", "title", "approvals", "proportion", "source_count", "article_count", "updated_at", "tied_with", "broken_by", "image_url"}
 
 
 @pytest.fixture
@@ -89,6 +89,15 @@ def test_headers_and_shape(admin, big):
     first = body["topics"][0]
     assert (first["title"], first["approvals"], first["proportion"], first["source_count"], first["article_count"]) == ("T0", 14, 1.0, 2, 2)
     assert first["updated_at"].endswith("Z") and first["tied_with"] == [] and first["broken_by"] is None
+
+
+def test_each_item_carries_the_topic_image(admin, session, media):
+    pictured = topic(session, media, "Illustré")
+    session.execute(update(Article).where(Article.topic_id == pictured.id).values(image_url="https://cdn.example.org/photo.jpg"))
+    bare = topic(session, media, "Sans image")
+    approve(session, [pictured, bare], [2, 1])
+    items = admin.get(URL).json()["topics"]
+    assert [(i["title"], i["image_url"]) for i in items] == [("Illustré", "https://cdn.example.org/photo.jpg"), ("Sans image", None)]
 
 
 def test_ranks_11_to_20_in_next_and_outside_pool_excluded(admin, big):
