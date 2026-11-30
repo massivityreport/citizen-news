@@ -27,6 +27,7 @@
 .table { width: 100%; border-collapse: collapse; background: var(--c-surface); font-size: .92rem; }
 .table caption { text-align: left; font-weight: 700; padding-bottom: .5rem; }
 .table th, .table td { text-align: left; padding: .6rem .7rem; border-bottom: 1px solid var(--c-border); vertical-align: top; }
+.topicCell { display: flex; align-items: flex-start; gap: .6rem; min-width: 14rem; }
 .table td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .url { word-break: break-all; color: var(--c-muted); font-size: .85rem; }
 .badge { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .8rem; font-weight: 700; border: 1px solid currentColor; }

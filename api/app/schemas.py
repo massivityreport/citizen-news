@@ -380,6 +380,7 @@ class AdminItem(BaseModel):
     updated_at: datetime
     tied_with: list[int]
     broken_by: Literal["source_count", "updated_at", "id"] | None
+    image_url: str | None  # hotlinked, validated at ingestion (https only)
 
 
 class AdminTie(BaseModel):
