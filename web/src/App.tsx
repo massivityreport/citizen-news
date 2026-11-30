@@ -8,6 +8,7 @@ const ComposerPage = lazy(() => import("./pages/ComposerPage"));
 const EditionPage = lazy(() => import("./pages/EditionPage"));
 const ArchivesPage = lazy(() => import("./pages/ArchivesPage"));
 const HowItWorksPage = lazy(() => import("./pages/HowItWorksPage"));
+const AiUsersPage = lazy(() => import("./pages/AiUsersPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 // Backoffice : hors de la mise en page publique, aucun lien depuis le site.
 const AdminLayout = lazy(() => import("./pages/admin/AdminLayout"));
@@ -47,6 +48,7 @@ export function AppRoutes() {
           <Route path="une/:date" element={<EditionPage />} />
           <Route path="archives" element={<ArchivesPage />} />
           <Route path="comment-ca-marche" element={<HowItWorksPage />} />
+          <Route path="ia" element={<AiUsersPage />} />
           <Route path="connexion" element={<LoginPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

@@ -79,7 +79,7 @@ def test_headers_and_shape(admin, big):
     assert r.status_code == 200
     assert r.headers["cache-control"] == "no-store" and r.headers["x-robots-tag"] == "noindex"
     body = r.json()
-    assert set(body) == {"computed_at", "edition_date", "participants", "topics", "next", "ties"}
+    assert set(body) == {"computed_at", "edition_date", "participants", "ai_participants", "topics", "next", "ties"}
     assert body["edition_date"] == "2026-11-27" and body["computed_at"] == "2026-11-27T10:00:00Z"
     assert body["participants"] == 14
     assert len(body["topics"]) == 10

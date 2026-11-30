@@ -7,7 +7,7 @@ import type { CurrentEdition } from "../api/types";
 afterEach(() => vi.unstubAllGlobals());
 
 const current = (participants = 120): CurrentEdition => ({
-  edition: { date: "2026-11-26", published_at: "2026-11-26T16:00:00Z", participants, topics: [] },
+  edition: { date: "2026-11-26", published_at: "2026-11-26T16:00:00Z", participants, ai_participants: 0, topics: [] },
   next_close_at: "2026-11-27T16:00:00Z",
   server_time: "2026-11-27T10:00:00Z",
 });
@@ -22,6 +22,7 @@ const SECTION_TITLES = [
   "Comment fonctionne le tirage au hasard",
   "« Récents » et « Sous les radars »",
   "Comment les unes sont agrégées",
+  "Les utilisateurs IA : un point de départ",
   "Pourquoi les compteurs sont cachés pendant la composition",
   "Pourquoi un compte est nécessaire",
   "Ce qui n’existe pas encore",
@@ -29,7 +30,7 @@ const SECTION_TITLES = [
 ];
 
 describe("Comment ça marche", () => {
-  it("titres hiérarchisés : un h1, neuf sections ancrées (et le Sommaire), sommaire cliquable", async () => {
+  it("titres hiérarchisés : un h1, dix sections ancrées (et le Sommaire), sommaire cliquable", async () => {
     stubFetch(routes(current()));
     renderApp("/comment-ca-marche");
     expect(await screen.findByRole("heading", { level: 1, name: "Comment ça marche" })).toBeInTheDocument();
@@ -38,7 +39,7 @@ describe("Comment ça marche", () => {
     expect(h2.map((h) => h.textContent?.replace(/#$/, ""))).toEqual(SECTION_TITLES);
     const toc = within(main).getByRole("navigation", { name: "Sommaire de la page" });
     const links = within(toc).getAllByRole("link");
-    expect(links).toHaveLength(9);
+    expect(links).toHaveLength(10);
     for (const link of links) {
       const id = link.getAttribute("href")!.slice(1);
       expect(main.querySelector(`section#${id}`)).not.toBeNull();

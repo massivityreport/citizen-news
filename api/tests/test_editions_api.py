@@ -55,7 +55,7 @@ def test_current_edition_format(published, day_une):
     body = r.json()
     assert (body["next_close_at"], body["server_time"]) == ("2026-11-28T16:00:00Z", "2026-11-27T16:00:03Z")
     edition = body["edition"]
-    assert set(edition) == {"date", "published_at", "participants", "topics"}
+    assert set(edition) == {"date", "published_at", "participants", "ai_participants", "topics"}
     assert (edition["date"], edition["published_at"], edition["participants"]) == ("2026-11-27", "2026-11-27T16:00:00Z", 3)
     first, second = edition["topics"]
     assert set(first) == {
@@ -101,7 +101,7 @@ def test_list_most_recent_first_with_limit(session, published, media):
     assert r.status_code == 200 and r.headers["cache-control"] == "public, max-age=30"
     items = r.json()["items"]
     assert [i["date"] for i in items] == ["2026-11-28", "2026-11-27"]
-    assert set(items[1]) == {"date", "published_at", "participants", "topic_count"}
+    assert set(items[1]) == {"date", "published_at", "participants", "ai_participants", "topic_count"}
     assert (items[1]["participants"], items[1]["topic_count"]) == (3, 2)
     assert [i["date"] for i in published.get("/api/editions?limit=1").json()["items"]] == ["2026-11-28"]
 

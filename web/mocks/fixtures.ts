@@ -22,11 +22,12 @@ export const editions: Edition[] = [
     date: "2026-11-26",
     published_at: "2026-11-26T16:00:00Z",
     participants: 120,
+    ai_participants: 16,
     topics: [
       topic(1, "Pénurie de médecins dans les campagnes", 80),
       topic(2, "Budget : le vote à l’Assemblée", 64),
       topic(3, "Canicule hivernale en Australie", 41),
     ],
   },
-  { date: "2026-11-25", published_at: "2026-11-25T16:00:00Z", participants: 0, topics: [] },
+  { date: "2026-11-25", published_at: "2026-11-25T16:00:00Z", participants: 0, ai_participants: 0, topics: [] },
 ];

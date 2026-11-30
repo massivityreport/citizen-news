@@ -30,6 +30,7 @@ def preview(session: Session, now: datetime) -> AdminPreview:
         computed_at=result.computed_at,
         edition_date=result.edition_date,
         participants=result.participants,
+        ai_participants=result.ai_participants,
         topics=[_item(t) for t in result.topics],
         next=[_item(t) for t in result.next],
         ties=[AdminTie(approvals=g.approvals, topic_ids=g.topic_ids, broken_by=g.broken_by, crosses_cut=g.crosses_cut) for g in result.ties],

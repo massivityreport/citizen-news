@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import admin, auth, editions, feedback, health, topics, une
+from app.routers import admin, ai_users, auth, editions, feedback, health, topics, une
 from config.settings import get_settings
 
 
@@ -53,6 +53,7 @@ def create_app() -> FastAPI:
     app.include_router(une.router, prefix="/api")
     app.include_router(feedback.router, prefix="/api")
     app.include_router(editions.router, prefix="/api")
+    app.include_router(ai_users.router, prefix="/api")
     app.include_router(admin.router, prefix="/api")
     app.include_router(admin.protected, prefix="/api")
     return app

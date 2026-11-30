@@ -16,9 +16,10 @@ def utc(*args) -> datetime:
 
 
 def compute_state(now, today_published, **kw):
-    """today_published: an edition exists for the local day of `now` (it is then the last published one)."""
-    last = now.astimezone(ZoneInfo("Europe/Paris")).date() if today_published else None
-    return _compute(now, last_published=last, **kw)
+    """A site in operation: today_published: an edition exists for the local day of `now`, else the last one is
+    yesterday's (first launch, nothing ever published, is tested with `_compute` directly)."""
+    today = now.astimezone(ZoneInfo("Europe/Paris")).date()
+    return _compute(now, last_published=today if today_published else today - timedelta(days=1), **kw)
 
 
 def test_before_closing_targets_today_and_is_open():
@@ -85,6 +86,8 @@ def test_naive_now_is_refused():
 
 def test_edition_state_reads_published_editions(session):
     now = utc(2026, 11, 27, 16, 30)
+    session.add(Edition(edition_date=date(2026, 11, 26), participants=0))  # a site in operation, not a first launch
+    session.commit()
     assert edition_state(session, now).open is False
     session.add(Edition(edition_date=date(2026, 11, 27), participants=0))
     session.commit()
@@ -148,8 +151,32 @@ def test_first_launch_without_editions_or_unes_has_no_ghost_edition():
     s = _compute(utc(2026, 11, 27, 10, 0))
     assert (s.edition_date, s.open) == (date(2026, 11, 27), True)
     assert _due(utc(2026, 11, 27, 22, 0), None) == []
-    s = _compute(utc(2026, 11, 27, 22, 0))  # after closing, nothing ever recorded: today, publication period
-    assert (s.edition_date, s.open) == (date(2026, 11, 27), False)
+    s = _compute(utc(2026, 11, 27, 22, 0))  # after closing, nothing ever recorded: tomorrow opens at once
+    assert (s.edition_date, s.closes_at, s.open) == (date(2026, 11, 28), utc(2026, 11, 28, 16, 0), True)
+    s = _compute(utc(2026, 11, 27, 16, 0))  # from the closing instant
+    assert (s.edition_date, s.open) == (date(2026, 11, 28), True)
+
+
+def test_first_launch_unes_written_after_the_closing_go_to_tomorrow_and_are_published_then():
+    # Written on the 27th at 22:00 for the 28th: not due on the 28th before 17:00, due after.
+    s = _compute(utc(2026, 11, 28, 10, 0), selection_dates=[date(2026, 11, 28)])
+    assert (s.edition_date, s.open) == (date(2026, 11, 28), True)
+    s = _compute(utc(2026, 11, 28, 16, 30), selection_dates=[date(2026, 11, 28)])
+    assert (s.edition_date, s.open) == (date(2026, 11, 28), False)
+
+
+def test_db_first_launch_after_the_closing_accepts_a_une_for_tomorrow(session, topics):
+    from app.models.entities import Account
+    from app.services import une
+
+    account = Account(email="x@example.org")
+    session.add(account)
+    session.commit()
+    now = utc(2026, 11, 27, 22, 0)
+    assert edition_state(session, now).edition_date == date(2026, 11, 28)
+    written = une.replace(session, account.id, [topics[0]], now)
+    assert (written.state.edition_date, written.topic_ids) == (date(2026, 11, 28), [topics[0]])
+    assert edition_state(session, now).edition_date == date(2026, 11, 28)  # still tomorrow: the 28th is not due
 
 
 def test_first_launch_with_recorded_unes_makes_that_date_pending():

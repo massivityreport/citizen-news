@@ -14,6 +14,7 @@ const open = (route: string) => renderWithProviders(<AppRoutes />, route);
 const edition = (over: Partial<Edition> = {}): Edition => ({
   date: "2026-11-26",
   published_at: "2026-11-26T16:00:00Z",
+  ai_participants: 0,
   participants: 120,
   topics: [
     { rank: 1, topic_id: 12, title: "Retraites", summary: "", sources: [], source_count: 5, article_count: 9, approvals: 80, proportion: 0.667, image_url: null },

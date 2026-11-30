@@ -64,7 +64,10 @@ export interface Edition {
   /** Date locale AAAA-MM-JJ de la clôture : clé et permalien. */
   date: string;
   published_at: string;
+  /** Participants, utilisateurs IA compris. */
   participants: number;
+  /** Dont les utilisateurs IA (page /ia). */
+  ai_participants: number;
   topics: EditionTopic[];
 }
 
@@ -78,6 +81,7 @@ export interface EditionSummary {
   date: string;
   published_at: string;
   participants: number;
+  ai_participants: number;
   topic_count: number;
 }
 
@@ -201,6 +205,7 @@ export interface AdminPreview {
   computed_at: string;
   edition_date: string;
   participants: number;
+  ai_participants: number;
   topics: AdminPreviewItem[];
   next: AdminPreviewItem[];
   ties: AdminPreviewTie[];
@@ -268,4 +273,37 @@ export interface AdminFeedbackDetail {
   answered: boolean;
   /** Du plus ancien au plus récent. */
   replies: AdminFeedbackReply[];
+}
+
+/** Un choix d'un utilisateur IA pour la dernière édition publiée. */
+export interface AiPick {
+  topic_id: number;
+  title: string;
+  reason: string;
+  /** Rang dans la une collective publiée, null si le sujet n'y est pas. */
+  rank: number | null;
+}
+
+export interface AiUser {
+  key: string;
+  cluster: number;
+  /** Nom du cluster, ex. « Les Centristes ». */
+  name: string;
+  display_name: string;
+  /** Part approximative de la population française selon Cluster17 (%). */
+  share: number;
+  url: string;
+  portrait: string;
+  picks: AiPick[];
+  /** Sa une de l'édition en cours est enregistrée (contenu visible après la clôture). */
+  composed_today: boolean;
+}
+
+/** GET /api/ia */
+export interface AiUsers {
+  source: { name: string; url: string };
+  /** Dernière édition publiée, dont les choix sont montrés. */
+  edition_date: string | null;
+  current_edition_date: string;
+  users: AiUser[];
 }

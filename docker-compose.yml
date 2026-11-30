@@ -92,6 +92,14 @@ services:
       EDITION_TIMEZONE: ${EDITION_TIMEZONE:-Europe/Paris}
       POOL_WINDOW_HOURS: ${POOL_WINDOW_HOURS:-24}
       RADAR_MAX_SOURCES: ${RADAR_MAX_SOURCES:-3}
+      # Utilisateurs IA (voir api/README.md) : désactivés par défaut. La clé du fournisseur est lue par LiteLLM.
+      AI_USERS_ENABLED: ${AI_USERS_ENABLED:-false}
+      AI_MODEL: ${AI_MODEL:-anthropic/claude-haiku-5-5}
+      AI_API_BASE: ${AI_API_BASE:-}
+      AI_UNE_LEAD_MINUTES: ${AI_UNE_LEAD_MINUTES:-60}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
     depends_on:
       api:
         condition: service_healthy

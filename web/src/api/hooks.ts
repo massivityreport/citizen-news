@@ -79,6 +79,10 @@ export function useEdition(date: string, enabled = true) {
   return useQuery({ queryKey: editionKey(date), queryFn: () => api.edition(date), staleTime: Infinity, enabled });
 }
 
+export function useAiUsers() {
+  return useQuery({ queryKey: ["ia"], queryFn: api.aiUsers, staleTime: 60_000 });
+}
+
 export function useEditions(limit = 30) {
   return useQuery({ queryKey: editionsKey(limit), queryFn: () => api.editions(limit), staleTime: 5 * 60_000 });
 }

@@ -104,11 +104,17 @@ def _begin_write(session: Session, account_id: int, now: datetime) -> tuple[Edit
     return state, _topic_ids(session, account_id, state)
 
 
-def _insert(session: Session, account_id: int, state: EditionState, topic_ids: list[int]) -> None:
+def _insert(
+    session: Session, account_id: int, state: EditionState, topic_ids: list[int], reasons: dict[int, str] | None = None
+) -> None:
+    reasons = reasons or {}
     if topic_ids:
         session.execute(
             pg_insert(Selection)
-            .values([{"account_id": account_id, "edition_date": state.edition_date, "topic_id": t} for t in topic_ids])
+            .values([
+                {"account_id": account_id, "edition_date": state.edition_date, "topic_id": t, "reason": reasons.get(t)}
+                for t in topic_ids
+            ])
             .on_conflict_do_nothing(constraint="uq_selections_account_id_edition_date_topic_id")
         )
 
@@ -150,10 +156,13 @@ def remove_topic(session: Session, account_id: int, topic_id: int, now: datetime
     return Une(state, [t for t in current if t != topic_id])
 
 
-def replace(session: Session, account_id: int, topic_ids: list[int], now: datetime) -> Une:
+def replace(
+    session: Session, account_id: int, topic_ids: list[int], now: datetime, reasons: dict[int, str] | None = None
+) -> Une:
     """Make the une exactly `topic_ids` (deduplicated, <= 10, existing topics; the pool is not required here:
     the CLOSING only counts the topics that pass `eligible_pool` at closing time, others stay but score nothing).
-    Topics already in the une keep their place; new ones follow in the given order."""
+    Topics already in the une keep their place; new ones follow in the given order.
+    `reasons` (AI users only): why each new topic was picked, stored with it."""
     topic_ids = dedupe(topic_ids)
     if len(topic_ids) > MAX_UNE_TOPICS:
         raise InvalidTopics(f"Une une compte {MAX_UNE_TOPICS} sujets au plus")
@@ -169,7 +178,7 @@ def replace(session: Session, account_id: int, topic_ids: list[int], now: dateti
         )
     )
     new = [t for t in topic_ids if t not in current]
-    _insert(session, account_id, state, new)
+    _insert(session, account_id, state, new, reasons)
     session.commit()
     return Une(state, keep + new)
 

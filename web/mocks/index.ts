@@ -55,14 +55,14 @@ export function installMocks() {
           tied_with: [] as number[], broken_by: null as string | null, ...over,
         });
         if (new URLSearchParams(window.location.search).get("mock") === "vide") {
-          return json(200, { computed_at: new Date().toISOString(), edition_date: new Date().toISOString().slice(0, 10), participants: 0, topics: [], next: [], ties: [] });
+          return json(200, { computed_at: new Date().toISOString(), edition_date: new Date().toISOString().slice(0, 10), participants: 0, ai_participants: 0, topics: [], next: [], ties: [] });
         }
         const topics = Array.from({ length: 10 }, (_, i) => item(i + 1));
         topics[9] = item(10, { approvals: 30, proportion: 0.3, tied_with: [11], broken_by: "updated_at" });
         const next = Array.from({ length: 10 }, (_, i) => item(i + 11));
         next[0] = item(11, { approvals: 30, proportion: 0.3, tied_with: [10], broken_by: "updated_at" });
         return json(200, {
-          computed_at: new Date().toISOString(), edition_date: new Date().toISOString().slice(0, 10), participants: 100, topics, next,
+          computed_at: new Date().toISOString(), edition_date: new Date().toISOString().slice(0, 10), participants: 100, ai_participants: 16, topics, next,
           ties: [{ approvals: 30, topic_ids: [10, 11], broken_by: "updated_at", crosses_cut: true }],
         });
       }
@@ -73,9 +73,24 @@ export function installMocks() {
         const page = Number(url.searchParams.get("page") ?? 1);
         return json(200, {
           items: all.slice((page - 1) * pageSize, page * pageSize).map((e) => ({
-            date: e.date, published_at: e.published_at, participants: e.participants, topic_count: e.topics.length,
+            date: e.date, published_at: e.published_at, participants: e.participants, ai_participants: e.ai_participants, topic_count: e.topics.length,
           })),
           total: all.length, page, page_size: pageSize,
+        });
+      }
+      case "GET /ia": {
+        const names = ["Les Multiculturalistes", "Les Centristes", "Les Identitaires"];
+        return json(200, {
+          source: { name: "Cluster17", url: "https://cluster17.com/les-clusters/" },
+          edition_date: editions[0].date,
+          current_edition_date: new Date().toISOString().slice(0, 10),
+          users: names.map((name, i) => ({
+            key: `cluster-0${i + 1}`, cluster: i + 1, name,
+            display_name: `Utilisateur IA · Cluster ${i + 1} « ${name} » (inspiré par Cluster17)`,
+            share: 7, url: "https://cluster17.com/les-clusters/", portrait: `Portrait fictif du profil « ${name} ».`,
+            picks: editions[0].topics.slice(0, 2 + i % 2).map((t) => ({ topic_id: t.topic_id, title: t.title, reason: "Raison fictive.", rank: t.rank })),
+            composed_today: i !== 2,
+          })),
         });
       }
       case "GET /edition/current": {
@@ -94,6 +109,7 @@ export function installMocks() {
             date: e.date,
             published_at: e.published_at,
             participants: e.participants,
+            ai_participants: e.ai_participants,
             topic_count: e.topics.length,
           })),
         });

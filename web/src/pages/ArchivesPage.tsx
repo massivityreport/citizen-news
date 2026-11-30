@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useEditions } from "../api/hooks";
-import { editionPath } from "../components/EditionView";
+import { editionPath, Participants } from "../components/EditionView";
 import { EditionSkeleton, LoadError } from "../components/EditionStates";
 import { usePageTitle } from "../components/usePageTitle";
 import { formatClock, formatEditionDate, plural } from "../lib/format";
@@ -29,7 +29,7 @@ export default function ArchivesPage() {
             <li key={e.date}>
               <Link to={editionPath(e.date)}>{formatEditionDate(e.date)}</Link>
               <p>
-                Publiée à {formatClock(e.published_at)} · {plural(e.participants, "participant", "participants")} ·{" "}
+                Publiée à {formatClock(e.published_at)} · <Participants total={e.participants} ai={e.ai_participants} /> ·{" "}
                 {plural(e.topic_count, "sujet", "sujets")}
               </p>
             </li>

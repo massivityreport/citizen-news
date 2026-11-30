@@ -7,6 +7,7 @@ import type {
   AdminStats,
   AdminTopicDetail,
   AdminTopicRow,
+  AiUsers,
   CurrentEdition,
   Edition,
   EditionSummary,
@@ -107,6 +108,8 @@ export const api = {
   edition: (date: string) => request<Edition>(`/editions/${encodeURIComponent(date)}`),
 
   editions: (limit = 30) => request<{ items: EditionSummary[] }>(`/editions?limit=${limit}`),
+
+  aiUsers: () => request<AiUsers>("/ia"),
 
   pool: (tab: PoolTab, seed?: string) => request<Pool>(`/topics/pool${query({ tab, seed: seed ?? "" })}`),
 

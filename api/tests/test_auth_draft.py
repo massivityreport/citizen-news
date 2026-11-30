@@ -127,6 +127,8 @@ def test_draft_never_overwrites_an_existing_une(api, mails, ids, session):
 
 def test_closed_edition_drops_the_draft_and_writes_nothing(api, mails, ids, session):
     api.app.dependency_overrides[clock] = lambda: datetime(2026, 11, 27, 16, 5, tzinfo=UTC)
+    session.add(Edition(edition_date=DAY - timedelta(days=1), participants=0))  # a site in operation, not a first launch
+    session.commit()
     browser, r = login(api, mails, {"topic_ids": ids[:3]})
     assert r.status_code == 200 and r.json() == {"email": EMAIL, "draft": None}
     assert "cn_session" in r.cookies or browser.get("/api/me").status_code == 200  # login itself works

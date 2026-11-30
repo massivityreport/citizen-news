@@ -33,6 +33,20 @@ function EditionTopicCard({ t }: { t: EditionTopic }) {
   );
 }
 
+/** « 17 participants, dont 16 utilisateurs IA » (lien vers /ia), ou « 3 participants » sans IA. */
+export function Participants({ total, ai }: { total: number; ai: number }) {
+  return (
+    <>
+      {plural(total, "participant", "participants")}
+      {ai > 0 && (
+        <>
+          , dont <Link to="/ia">{plural(ai, "utilisateur IA", "utilisateurs IA")}</Link>
+        </>
+      )}
+    </>
+  );
+}
+
 /** Une publiée : en-tête (publication, participants, lien permanent, partage) puis les sujets. */
 export function EditionView({ edition, showPermalink = true }: { edition: Edition; showPermalink?: boolean }) {
   const url = editionUrl(edition.date);
@@ -41,7 +55,7 @@ export function EditionView({ edition, showPermalink = true }: { edition: Editio
     <div>
       <p className={styles.facts}>
         Publiée le <time dateTime={edition.published_at}>{published}</time> ·{" "}
-        {plural(edition.participants, "participant", "participants")}
+        <Participants total={edition.participants} ai={edition.ai_participants} />
       </p>
       {showPermalink && (
         <p className={styles.permalink}>

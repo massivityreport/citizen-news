@@ -50,7 +50,9 @@ export function Layout() {
         <Outlet />
       </main>
       <footer className={`${styles.footer} container`}>
-        <p>Citizen News — la une choisie par les citoyens.</p>
+        <p>
+          Citizen News — la une choisie par les citoyens. <Link to="/ia">Les utilisateurs IA</Link>
+        </p>
       </footer>
       <FeedbackTab />
       {showFixedCta && (

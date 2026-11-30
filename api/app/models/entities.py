@@ -85,13 +85,17 @@ class Article(Base):
 
 
 class Account(Base):
-    """Minimal account: an email and a creation date, nothing else."""
+    """Minimal account: an email and a creation date. AI users (`is_ai`) also carry a public name and their persona;
+    nobody can log in as them (services/ai_users.py)."""
 
     __tablename__ = "accounts"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(320), unique=True)
     created_at: Mapped[datetime] = _now()
+    is_ai: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    display_name: Mapped[str | None] = mapped_column(String(200))
+    persona_key: Mapped[str | None] = mapped_column(String(50), unique=True)
 
 
 class Selection(Base):
@@ -108,6 +112,7 @@ class Selection(Base):
     edition_date: Mapped[date] = mapped_column(Date)  # local (Europe/Paris) day of the closing
     topic_id: Mapped[int] = mapped_column(ForeignKey("topics.id", ondelete="CASCADE"))
     created_at: Mapped[datetime] = _now()
+    reason: Mapped[str | None] = mapped_column(Text)  # AI users only: why this topic (public after the closing)
 
 
 class Edition(Base):
@@ -118,7 +123,8 @@ class Edition(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     edition_date: Mapped[date] = mapped_column(Date, unique=True)
     published_at: Mapped[datetime] = _now()
-    participants: Mapped[int] = mapped_column(Integer)  # accounts with a NON empty une
+    participants: Mapped[int] = mapped_column(Integer)  # accounts with a NON empty une, AI users included
+    ai_participants: Mapped[int] = mapped_column(Integer, server_default="0")  # of which AI users
 
 
 class EditionTopic(Base):

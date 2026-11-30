@@ -67,6 +67,18 @@ class Settings(BaseSettings):
     # Take the client IP from X-Forwarded-For (last entry, added by the reverse proxy). Only behind a proxy.
     trust_proxy: bool = False
 
+    # AI users (personas inspired by the Cluster17 typology, see services/ai_users.py). Off by default.
+    ai_users_enabled: bool = False
+    # Any LiteLLM model string, e.g. "anthropic/claude-haiku-5-5", "openai/gpt-...", "ollama/mistral".
+    # The provider key is read by LiteLLM from its usual variable (ANTHROPIC_API_KEY, OPENAI_API_KEY...).
+    ai_model: str = "anthropic/claude-haiku-5-5"
+    # Optional endpoint (self-hosted model, proxy). Empty: the provider's default.
+    ai_api_base: str | None = None
+    # The AI users compose their une this many minutes before the closing (the pool is then nearly complete).
+    ai_une_lead_minutes: int = Field(60, ge=1, le=24 * 60)
+    # Seconds allowed for one model call.
+    ai_timeout_seconds: float = Field(120, gt=0)
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_origins(cls, value):

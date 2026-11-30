@@ -8,6 +8,7 @@ import type { Edition } from "../api/types";
 const edition: Edition = {
   date: "2026-11-26",
   published_at: "2026-11-26T16:00:00Z",
+  ai_participants: 0,
   participants: 120,
   topics: [
     {

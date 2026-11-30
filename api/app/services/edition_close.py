@@ -40,7 +40,9 @@ def close_due_edition(session: Session, now: datetime) -> Edition | None:
             session.rollback()
             return None
         result = aggregate(session, target, now)
-        edition = Edition(edition_date=target, published_at=now, participants=result.participants)
+        edition = Edition(
+            edition_date=target, published_at=now, participants=result.participants, ai_participants=result.ai_participants
+        )
         session.add(edition)
         session.flush()
         _insert_topics(session, edition, result)
