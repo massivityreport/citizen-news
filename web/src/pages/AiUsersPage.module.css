@@ -1,0 +1,15 @@
+.page { max-width: 60rem; }
+.lead { font-size: 1.1rem; }
+.grid { display: grid; gap: 1rem; grid-template-columns: 1fr; margin-top: 1rem; }
+@media (min-width: 48rem) { .grid { grid-template-columns: repeat(2, 1fr); } }
+.card { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius); padding: 1rem; scroll-margin-top: 1rem; min-width: 0; }
+.card h2 { margin: .2rem 0 .4rem; font-size: 1.1rem; overflow-wrap: anywhere; }
+.card p { overflow-wrap: anywhere; }
+.badge { display: inline-block; margin: 0; padding: .1rem .55rem; border-radius: 999px; font-size: .8rem; font-weight: 700; background: var(--c-primary); color: var(--c-surface); }
+.meta, .muted { color: var(--c-muted); font-size: .9rem; }
+.picks { padding-left: 1.2rem; display: grid; gap: .5rem; margin: .6rem 0 0; }
+.picks li { overflow-wrap: anywhere; }
+.rank { color: var(--c-muted); font-size: .9rem; }
+.reason { margin: .15rem 0 0; font-style: italic; }
+.credit { margin-top: 2rem; color: var(--c-muted); font-size: .9rem; }
+details summary { cursor: pointer; font-weight: 600; }

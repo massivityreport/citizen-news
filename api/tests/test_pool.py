@@ -148,6 +148,7 @@ def test_cap_300_but_total_counts_everything(pooled, session, media):
 def test_closed_pool_still_served_with_open_false(client, session, media):
     client.app.dependency_overrides[clock] = lambda: datetime(2026, 11, 27, 16, 5, tzinfo=UTC)
     make_topic(session, "T", media[:2], hours_ago=1, now=NOW)
+    session.add(Edition(edition_date=datetime(2026, 11, 26).date(), participants=0))  # a site in operation
     session.commit()
     body = pool(client).json()
     assert (body["edition_date"], body["open"], len(body["items"])) == ("2026-11-27", False, 1)

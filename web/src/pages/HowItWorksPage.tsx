@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useCurrentEdition } from "../api/hooks";
 import { usePageTitle } from "../components/usePageTitle";
-import { editionPath } from "../components/EditionView";
-import { formatEditionDate, formatHour, plural } from "../lib/format";
+import { editionPath, Participants } from "../components/EditionView";
+import { formatEditionDate, formatHour } from "../lib/format";
 import styles from "./HowItWorksPage.module.css";
 
 const TITLE = "Comment ça marche";
@@ -14,6 +14,7 @@ const SECTIONS = [
   { id: "hasard", title: "Comment fonctionne le tirage au hasard" },
   { id: "recents-radar", title: "« Récents » et « Sous les radars »" },
   { id: "agregation", title: "Comment les unes sont agrégées" },
+  { id: "ia", title: "Les utilisateurs IA : un point de départ" },
   { id: "compteurs", title: "Pourquoi les compteurs sont cachés pendant la composition" },
   { id: "compte", title: "Pourquoi un compte est nécessaire" },
   { id: "limites", title: "Ce qui n’existe pas encore" },
@@ -157,6 +158,39 @@ export default function HowItWorksPage() {
         </p>
       </Section>
 
+      <Section id="ia">
+        <p>
+          Avec peu de participants, une une collective dépend trop de quelques personnes. Pour lui donner un <strong>point de départ</strong>{" "}
+          raisonnable, Citizen News fait participer <strong>seize utilisateurs IA</strong>, présentés comme tels. Chacun représente un profil
+          d’électeurs français <strong>inspiré par</strong> la typologie de l’institut{" "}
+          <a href="https://cluster17.com/les-clusters/" target="_blank" rel="noopener noreferrer">
+            Cluster17
+          </a>{" "}
+          (des « Multiculturalistes » aux « Identitaires »), afin que la diversité des sensibilités soit représentée dès le premier jour.
+        </p>
+        <ul>
+          <li>
+            Une heure avant la clôture, chacun choisit au plus dix sujets du jour, avec une courte raison. C’est tout : ils n’écrivent rien
+            d’autre.
+          </li>
+          <li>
+            Chacun <strong>compte exactement comme un citoyen</strong> : une une, une approbation par sujet choisi. Avec 20 citoyens, ils pèsent encore beaucoup ;
+            avec 2 000, seize voix deviennent <strong>négligeables</strong>. C’est voulu : ils s’effacent à mesure que vous arrivez.
+          </li>
+          <li>
+            Chaque une publiée indique combien de ses participants sont des utilisateurs IA.
+          </li>
+          <li>
+            Leurs choix sont cachés jusqu’à la clôture, comme les compteurs, puis publiés avec leurs raisons sur{" "}
+            <Link to="/ia">la page des utilisateurs IA</Link>.
+          </li>
+          <li>
+            Chaque cluster pèse une voix, quelle que soit sa taille réelle. Ce sont des personnages joués par un modèle d’IA, pas des
+            personnes : ils ne parlent ni au nom de Cluster17 ni à celui d’électeurs réels.
+          </li>
+        </ul>
+      </Section>
+
       <Section id="compteurs">
         <p>
           Pendant la composition, <strong>aucun compteur n’est visible</strong> : ni le nombre de citoyens qui ont choisi un sujet, ni un
@@ -192,7 +226,10 @@ export default function HowItWorksPage() {
         {edition ? (
           <p>
             La dernière une, celle du <Link to={editionPath(edition.date)}>{formatEditionDate(edition.date)}</Link>, a réuni{" "}
-            <strong>{plural(edition.participants, "participant", "participants")}</strong>.{" "}
+            <strong>
+              <Participants total={edition.participants} ai={edition.ai_participants} />
+            </strong>
+            .{" "}
             <Link to="/archives">Voir l’archive des éditions</Link>.
           </p>
         ) : (

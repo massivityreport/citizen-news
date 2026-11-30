@@ -338,7 +338,8 @@ class EditionTopicOut(BaseModel):
 class EditionOut(BaseModel):
     date: date
     published_at: datetime
-    participants: int
+    participants: int  # AI users included
+    ai_participants: int  # of which AI users
     topics: list[EditionTopicOut]
 
 
@@ -351,7 +352,8 @@ class CurrentEditionOut(BaseModel):
 class EditionSummary(BaseModel):
     date: date
     published_at: datetime
-    participants: int
+    participants: int  # AI users included
+    ai_participants: int  # of which AI users
     topic_count: int
 
 
@@ -393,7 +395,8 @@ class AdminTie(BaseModel):
 class AdminPreview(BaseModel):
     computed_at: datetime
     edition_date: date
-    participants: int
+    participants: int  # AI users included
+    ai_participants: int  # of which AI users
     topics: list[AdminItem]
     next: list[AdminItem]
     ties: list[AdminTie]
@@ -460,3 +463,37 @@ class AdminFeedbackDetail(BaseModel):
 
 class AdminUnreadCount(BaseModel):
     unread_count: int
+
+
+# --- AI users (public page /ia) ---
+
+
+class AiPickOut(BaseModel):
+    topic_id: int
+    title: str
+    reason: str
+    rank: int | None  # rank in the published collective une, null when the topic is not in it
+
+
+class AiUserOut(BaseModel):
+    key: str
+    cluster: int
+    name: str  # name of the cluster, e.g. "Les Centristes"
+    display_name: str  # "Utilisateur IA · Cluster 8 « Les Centristes » (inspiré par Cluster17)"
+    share: int  # approximate share of the French population, per Cluster17 (%)
+    url: str  # the cluster's page on cluster17.com
+    portrait: str
+    picks: list[AiPickOut]  # its une for `edition_date` (the latest published edition)
+    composed_today: bool  # its une for the edition in progress is recorded (content hidden until the closing)
+
+
+class CreditOut(BaseModel):
+    name: str
+    url: str
+
+
+class AiUsersOut(BaseModel):
+    source: CreditOut
+    edition_date: date | None
+    current_edition_date: date
+    users: list[AiUserOut]

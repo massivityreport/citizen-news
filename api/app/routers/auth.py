@@ -9,7 +9,7 @@ from app.db import get_session
 from app.deps import SESSION_COOKIE, clock, client_ip, current_account, session_token
 from app.models.entities import Account
 from app.schemas import DraftResult, EmailOut, MagicLinkRequest, VerifyOut, VerifyRequest
-from app.services import auth, une
+from app.services import ai_users, auth, une
 from app.services.ratelimit import RateLimiter, email_key, enforce, get_rate_limiter
 from app.services.mailer import Mailer, get_mailer, login_message
 from config.settings import get_settings
@@ -64,6 +64,8 @@ def verify(
     if consumed is None:
         raise HTTPException(status_code=400, detail="Lien de connexion invalide ou expiré")
     email, draft_topic_ids = consumed
+    if email.lower().endswith("@" + ai_users.EMAIL_DOMAIN):  # nobody logs in as an AI user (nor pre-creates one)
+        raise HTTPException(status_code=400, detail="Lien de connexion invalide ou expiré")
     account = auth.get_or_create_account(db, email)
     token, lifetime = auth.create_session(db, account)
     auth.purge_expired(db)

@@ -15,6 +15,7 @@ def edition_out(session: Session, edition: Edition) -> EditionOut:
         date=edition.edition_date,
         published_at=edition.published_at,
         participants=edition.participants,
+        ai_participants=edition.ai_participants,
         topics=[
             EditionTopicOut(
                 rank=t.rank,
@@ -50,9 +51,11 @@ def edition_summaries(session: Session, limit: int) -> list[EditionSummary]:
 def edition_summaries_page(session: Session, limit: int, offset: int) -> list[EditionSummary]:
     count = select(func.count(EditionTopic.id)).where(EditionTopic.edition_id == Edition.id).correlate(Edition).scalar_subquery()
     rows = session.execute(
-        select(Edition.edition_date, Edition.published_at, Edition.participants, count)
+        select(Edition.edition_date, Edition.published_at, Edition.participants, Edition.ai_participants, count)
         .order_by(Edition.edition_date.desc())
         .limit(limit)
         .offset(offset)
     )
-    return [EditionSummary(date=d, published_at=p, participants=n, topic_count=c) for d, p, n, c in rows]
+    return [
+        EditionSummary(date=d, published_at=p, participants=n, ai_participants=ai, topic_count=c) for d, p, n, ai, c in rows
+    ]

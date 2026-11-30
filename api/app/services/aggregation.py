@@ -21,7 +21,7 @@ from typing import Literal
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app.models.entities import MAX_UNE_TOPICS, Selection, Topic
+from app.models.entities import MAX_UNE_TOPICS, Account, Selection, Topic
 from app.services.pool import eligible_pool
 from app.services.topics import build_cards
 
@@ -65,6 +65,7 @@ class Aggregation:
     ranking: list[RankedTopic]  # every topic with score >= 1, best first
     ties: list[TieGroup]
     extra: int = 10
+    ai_participants: int = 0  # of `participants`, the AI users (services/ai_users.py)
 
     @property
     def topics(self) -> list[RankedTopic]:
@@ -101,15 +102,21 @@ def aggregate(session: Session, edition_date: date, now: datetime, *, top: int =
     # Participants and scores come from ONE statement (one snapshot): a concurrent write can never give a score
     # above the number of participants. GROUPING SETS: one row per topic, plus the grand total (topic_id NULL),
     # which is the number of distinct accounts with a non-empty une (it exists even with no selection: 0).
-    participants = 0
+    # The AI users count like everybody (they are the prior of the une); the total row also gives how many they are.
+    participants = ai_participants = 0
     scores: dict[int, int] = {}
-    for topic_id, count in session.execute(
-        select(Selection.topic_id, func.count(func.distinct(Selection.account_id)))
+    for topic_id, count, ai_count in session.execute(
+        select(
+            Selection.topic_id,
+            func.count(func.distinct(Selection.account_id)),
+            func.count(func.distinct(Selection.account_id)).filter(Account.is_ai),
+        )
+        .join(Account, Account.id == Selection.account_id)
         .where(Selection.edition_date == edition_date)
         .group_by(text("GROUPING SETS ((selections.topic_id), ())"))
     ):
         if topic_id is None:
-            participants = count
+            participants, ai_participants = count, ai_count
         elif topic_id in pool:  # only topics eligible now count
             scores[topic_id] = count
     ordered = sorted(
@@ -159,4 +166,4 @@ def aggregate(session: Session, edition_date: date, now: datetime, *, top: int =
                 broken_by=broken_by,
             )
         )
-    return Aggregation(edition_date, now, participants, top, ranking, ties, extra)
+    return Aggregation(edition_date, now, participants, top, ranking, ties, extra, ai_participants)

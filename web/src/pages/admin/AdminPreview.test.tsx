@@ -17,7 +17,7 @@ const item = (rank: number, over: Partial<AdminPreviewItem> = {}): AdminPreviewI
 });
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => item(from + i));
 const preview = (over: Partial<AdminPreview> = {}): AdminPreview => ({
-  computed_at: "2026-11-27T12:30:00Z", edition_date: "2026-11-27", participants: 200,
+  computed_at: "2026-11-27T12:30:00Z", edition_date: "2026-11-27", participants: 200, ai_participants: 0,
   topics: range(1, 10), next: range(11, 20), ties: [], ...over,
 });
 

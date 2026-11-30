@@ -1,4 +1,4 @@
-"""Command line: python -m app.cli {ingest,cluster,refresh,close-edition,run,seed-demo}."""
+"""Command line: python -m app.cli {ingest,cluster,refresh,close-edition,run,seed-demo,ai-unes}."""
 
 import argparse
 import logging
@@ -14,6 +14,7 @@ from app.db import get_engine
 from config.settings import get_settings
 from app.services.clustering import cluster
 from app.services.aggregation import aggregate
+from app.services.ai_users import compose_ai_unes
 from app.services.demo import seed_demo
 from app.services.edition_calendar import edition_state, target_edition
 from app.services.edition_close import close_due_edition
@@ -22,6 +23,7 @@ from app.services.ingest import ingest
 log = logging.getLogger("app.cli")
 DEFAULT_INTERVAL_MINUTES = 15
 CLOSE_TICK_SECONDS = 60
+AI_TICK_SECONDS = 300
 
 
 def run_ingest() -> int:
@@ -82,6 +84,21 @@ def run_close(dry_run: bool = False, now: datetime | None = None) -> int:
     return 0
 
 
+def run_ai_unes(force: bool = False, now: datetime | None = None) -> int:
+    """Compose the une of the AI users that have none yet (see services/ai_users.py)."""
+    now = now or datetime.now(UTC)
+    with Session(get_engine()) as session:
+        report = compose_ai_unes(session, now, force=force)
+    if report.skipped:
+        log.info("utilisateurs IA (édition %s) : rien à faire, %s", report.edition_date, report.skipped)
+    elif report.composed or report.failed:
+        log.info(
+            "utilisateurs IA (édition %s) : %d unes composées, %d déjà faites, %d échecs (%s)",
+            report.edition_date, len(report.composed), report.already, len(report.failed), ", ".join(report.failed) or "-",
+        )
+    return 1 if report.failed else 0
+
+
 def run_refresh() -> int:
     # Both steps always run; the exit code is the first non-zero one (no failure is masked).
     ingested = run_ingest()
@@ -112,14 +129,31 @@ def run_close_loop(stop: threading.Event, interval_seconds: float = CLOSE_TICK_S
     return 0
 
 
+def run_ai_loop(stop: threading.Event, interval_seconds: float = AI_TICK_SECONDS) -> int:
+    """AI users tick (AI_USERS_ENABLED): its own thread, so slow model calls never delay the closing or the ingestion.
+    Does nothing until AI_UNE_LEAD_MINUTES before the closing; personas already done are skipped."""
+    log.info("utilisateurs IA : actifs (modèle %s, %d min avant la clôture)", get_settings().ai_model, get_settings().ai_une_lead_minutes)
+    while not stop.is_set():
+        try:
+            run_ai_unes()
+        except Exception:
+            log.exception("échec des utilisateurs IA")
+        stop.wait(interval_seconds)
+    return 0
+
+
 def run_worker(interval_minutes: float, stop: threading.Event) -> int:
-    ticker = threading.Thread(target=run_close_loop, args=(stop,), name="close-tick", daemon=True)
-    ticker.start()
+    threads = [threading.Thread(target=run_close_loop, args=(stop,), name="close-tick", daemon=True)]
+    if get_settings().ai_users_enabled:
+        threads.append(threading.Thread(target=run_ai_loop, args=(stop,), name="ai-tick", daemon=True))
+    for thread in threads:
+        thread.start()
     try:
         return run_loop(interval_minutes, stop)
     finally:
         stop.set()
-        ticker.join(timeout=30)
+        for thread in threads:
+            thread.join(timeout=30)
 
 
 def _default_interval() -> float:
@@ -147,7 +181,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--now", metavar="ISO", help="horloge simulée (ex. 2026-11-27T17:01:00+01:00, fuseau obligatoire) ; "
         "sans --dry-run, réservé au développement (DEMO_SEED=true)",
     )
-    run = sub.add_parser("run", help="refresh en boucle + clôture de l'édition chaque minute")
+    ai = sub.add_parser("ai-unes", help="compose la une des utilisateurs IA qui n'en ont pas encore (AI_MODEL)")
+    ai.add_argument("--force", action="store_true", help="sans attendre AI_UNE_LEAD_MINUTES avant la clôture")
+    run = sub.add_parser("run", help="refresh en boucle + clôture de l'édition chaque minute (+ utilisateurs IA si AI_USERS_ENABLED)")
     run.add_argument(
         "--interval-minutes",
         type=float,
@@ -157,6 +193,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # one line per HTTP request is noise
+    logging.getLogger("LiteLLM").setLevel(logging.WARNING)
     if args.command == "run":
         if args.interval_minutes <= 0:
             parser.error("--interval-minutes doit être positif")
@@ -178,6 +215,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 log.error("--now sans --dry-run publierait une édition à une date fictive : réservé au développement (DEMO_SEED=true)")
                 return 2
         return run_close(args.dry_run, now)
+    if args.command == "ai-unes":
+        return run_ai_unes(args.force)
     if args.command == "seed-demo":
         return run_seed_demo(args.seed, args.reset)
     return {"ingest": run_ingest, "cluster": run_cluster, "refresh": run_refresh}[args.command]()

@@ -17,6 +17,7 @@ dependencies = [
   "numpy>=2,<3",
   "scipy>=1.13,<2",
   "scikit-learn>=1.5,<2",
+  "litellm>=1.50,<2",
 ]
 
 [project.optional-dependencies]

@@ -28,6 +28,7 @@ const topic = (over: Partial<EditionTopic> = {}): EditionTopic => ({
 const edition = (over: Partial<Edition> = {}): Edition => ({
   date: "2026-11-26",
   published_at: "2026-11-26T16:00:00Z",
+  ai_participants: 0,
   participants: 120,
   topics: [topic(), topic({ rank: 2, topic_id: 7, title: "Budget", approvals: 1, proportion: 1 / 120, source_count: 1 })],
   ...over,

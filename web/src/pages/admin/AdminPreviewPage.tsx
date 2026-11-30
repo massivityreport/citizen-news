@@ -172,6 +172,10 @@ export default function AdminPreviewPage() {
               <dt>Participants</dt>
               <dd>{data.participants}</dd>
             </div>
+            <div>
+              <dt>Dont utilisateurs IA</dt>
+              <dd>{data.ai_participants}</dd>
+            </div>
           </dl>
           <Result data={data} />
         </>

@@ -76,7 +76,9 @@ def compute_state(now: datetime, last_published: date | None = None, selection_d
 
     The target is `pick_target` of the pending editions: closed, its recorded unes stay readable and nothing can
     be written, until it is published; then the next one applies. With nothing pending: an edition already
-    published for today -> tomorrow, open; else today, open until the closing time.
+    published for today -> tomorrow, open; else today, open until the closing time. At first launch (nothing ever
+    published), once today's closing has passed with nothing to publish, tomorrow opens at once (no ghost edition,
+    and no dead time until midnight).
     """
     selection_dates = list(selection_dates)
     pending = due_unpublished(now, last_published, selection_dates)
@@ -88,6 +90,9 @@ def compute_state(now: datetime, last_published: date | None = None, selection_d
         target = today + timedelta(days=1)
         return EditionState(target, closing_time(target), True)
     closes_at = closing_time(today)
+    if last_published is None and now >= closes_at:  # first launch, today's closing passed, nothing due
+        target = today + timedelta(days=1)
+        return EditionState(target, closing_time(target), True)
     return EditionState(today, closes_at, now < closes_at)
 
 

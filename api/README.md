@@ -77,6 +77,17 @@ docker compose run --rm -e DEMO_SEED=true api python -m app.cli seed-demo [--see
 
 `app/services/demo.py`. Crée 5 médias fictifs **inactifs** (`https://demo.invalid/N.xml` : le worker ne les interroge pas), 20 sujets « [Démo] … » avec des articles des dernières 24 h (3 à 5 médias pour la plupart ; 2 ou 3 pour l'onglet « Sous les radars » ; certains avec une `image_url` https fictive), 12 comptes `demo-NN@example.invalid` (aucun e-mail n'est jamais envoyé) avec leurs unes pour l'édition en cours (`edition_state`) : 15 sujets approuvés, des égalités départagées par le nombre de médias puis par la fraîcheur, une égalité à 4 sujets à cheval sur la coupure 10/11, 5 sujets sans approbation ; et 3 éditions passées publiées (copies figées insérées directement : le bassin d'hier n'est pas rejouable) pour l'historique et les permaliens. Relancer **remplace** les données de démo (médias, sujets, comptes `@example.invalid` et `@demo.invalid` du seed V1, éditions dont les sujets sont préfixés « [Démo] ») sans toucher au reste ; `--reset` supprime en plus toutes les éditions et toutes les unes. Même `--seed`, même horloge, mêmes données. Refusé sans `DEMO_SEED=true` et avec `COOKIE_SECURE=true`. Ne jamais l'exécuter en production.
 
+## Utilisateurs IA
+
+Seize comptes IA, un par cluster de la typologie de [Cluster17](https://cluster17.com/les-clusters/) (portraits paraphrasés dans `config/ai_personas.yaml`, à relire avant d'en changer ; la clé `key` d'un persona ne doit jamais changer : c'est l'identifiant du compte). Ils servent d'a priori à la une collective tant que les citoyens sont peu nombreux : un participant chacun, poids négligeable quand les citoyens sont nombreux. Page publique : `/ia` (`GET /api/ia`) ; méthode expliquée dans « Comment ça marche ».
+
+- **Activation** (worker) : `AI_USERS_ENABLED=true`, `AI_MODEL` (n'importe quel modèle [LiteLLM](https://docs.litellm.ai/docs/providers) : `anthropic/claude-haiku-5-5` par défaut, `openai/…`, `mistral/…`, `ollama/…`), la clé du fournisseur dans sa variable habituelle (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `MISTRAL_API_KEY` : le compose les passe au worker ; ajoutez-en une autre au besoin), `AI_API_BASE` optionnel (modèle auto-hébergé, proxy).
+- **Quand** : un fil du worker vérifie toutes les 5 minutes ; à partir de `AI_UNE_LEAD_MINUTES` (60) minutes avant la clôture, chaque persona sans une pour l'édition en cours en compose une (un appel au modèle par persona, aucune transaction ouverte pendant l'appel). Un échec (panne, réponse illisible) est journalisé et réessayé au tick suivant, jusqu'à la clôture ; une une déjà enregistrée n'est jamais refaite.
+- **À la main** : `docker compose exec worker python -m app.cli ai-unes` (`--force` : sans attendre l'heure ; l'édition doit être ouverte).
+- **Réponse du modèle** : JSON `{"choix": [{"id", "raison"}]}` ; seuls les identifiants du bassin sont retenus, sans doublon, 10 au plus ; raison tronquée à 200 caractères. Écriture par `une.replace` (mêmes verrous et règles de clôture qu'un citoyen).
+- **Sécurité** : adresse `cluster-NN@ia.citizen-news.invalid` (domaine réservé, aucun mail possible) et `/api/auth/verify` refuse ce domaine : personne ne se connecte en leur nom.
+- **Coût** : 16 appels par jour, chacun avec la liste du bassin (≤ 300 sujets, titre + 240 caractères de résumé).
+
 ## Comptes et sessions
 
 Flux (détail des routes dans le [contrat](../docs/api-contract.md)) :
@@ -129,7 +140,7 @@ Toute erreur de validation (`422`) renvoie `{"detail": "Requête invalide (champ
 ### Code
 
 ```
-app/cli.py                  ingest / cluster / refresh / close-edition / run / seed-demo
+app/cli.py                  ingest / cluster / refresh / close-edition / run / seed-demo / ai-unes
 app/services/ingest.py      récupération (httpx), parsing (feedparser), upsert
 app/services/clustering.py  TF-IDF + similarité cosinus
 app/services/topics.py      éligibilité des sujets, construction des TopicCard

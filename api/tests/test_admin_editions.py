@@ -54,7 +54,7 @@ def test_list_most_recent_first_with_counts(admin, session):
     assert [(i["date"], i["participants"], i["topic_count"]) for i in body["items"]] == [
         ("2026-11-27", 4, 2), ("2026-11-26", 0, 0), ("2026-11-25", 3, 1),
     ]
-    assert set(body["items"][0]) == {"date", "published_at", "participants", "topic_count"}
+    assert set(body["items"][0]) == {"date", "published_at", "participants", "ai_participants", "topic_count"}
     assert body["items"][0]["published_at"] == "2026-11-27T16:00:00Z"
 
 
@@ -92,7 +92,7 @@ def test_detail_is_the_full_edition_with_approvals(admin, session):
     r = admin.get(f"{LIST}/2026-11-26")
     assert r.status_code == 200
     body = r.json()
-    assert set(body) == {"date", "published_at", "participants", "topics"}
+    assert set(body) == {"date", "published_at", "participants", "ai_participants", "topics"}
     assert body["date"] == "2026-11-26" and body["participants"] == 4
     first = body["topics"][0]
     assert set(first) == {"rank", "topic_id", "title", "summary", "sources", "source_count", "article_count", "approvals", "proportion", "image_url"}
