@@ -1,0 +1,16 @@
+# HTTPS automatique (Let's Encrypt) pour $DOMAIN. Pas de journal d'accès : le jeton du lien magique est dans
+# la query string (/connexion?token=…) ; le nginx du service web ne journalise que $uri.
+{$DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+
+	# L'API est appelée directement (pas via le nginx de web) : Caddy pose X-Forwarded-For = IP du client, seule
+	# entrée, et l'API (TRUST_PROXY=true) lit la dernière. Via nginx, la dernière entrée serait l'IP de Caddy.
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		reverse_proxy web:80
+	}
+}

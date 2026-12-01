@@ -1,0 +1,142 @@
+# Production (une VM Scaleway) : copié dans /opt/citizen-news/compose.yml par la CI, lancé par deploy.sh.
+# Les images viennent du Container Registry (construites par .github/workflows/images.yml), rien n'est construit ici.
+# Les valeurs viennent de /opt/citizen-news/.env, écrit par deploy.sh à partir de Secret Manager et de host.env.
+# Guide complet : docs/deploiement.md.
+name: citizen-news
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# Réglages d'édition et de bassin : l'API et le worker doivent voir les MÊMES valeurs.
+x-edition-env: &edition-env
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-citizen}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:-citizen_news}
+  EDITION_HOUR: ${EDITION_HOUR:-17}
+  EDITION_TIMEZONE: ${EDITION_TIMEZONE:-Europe/Paris}
+  POOL_WINDOW_HOURS: ${POOL_WINDOW_HOURS:-24}
+  RADAR_MAX_SOURCES: ${RADAR_MAX_SOURCES:-3}
+
+services:
+  # PostgreSQL local, réglé pour une DEV1-S (2 Go partagés avec le reste). Aucun port publié.
+  # POSTGRES_PASSWORD n'est lu qu'à la création du volume : le changer ensuite ne change pas le mot de passe en base.
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-citizen}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:-citizen_news}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=50
+    shm_size: 256mb
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    image: ${REGISTRY:?}/citizen-news-api:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      <<: *edition-env
+      APP_BASE_URL: https://${DOMAIN:?}
+      CORS_ORIGINS: https://${DOMAIN:?}
+      COOKIE_SECURE: "true"
+      SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-30}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?}
+      ADMIN_SESSION_HOURS: ${ADMIN_SESSION_HOURS:-8}
+      RATE_LIMIT_ADMIN_LOGIN_PER_IP: ${RATE_LIMIT_ADMIN_LOGIN_PER_IP:-10}
+      RATE_LIMIT_ADMIN_LOGIN_WINDOW_SECONDS: ${RATE_LIMIT_ADMIN_LOGIN_WINDOW_SECONDS:-900}
+      LOGIN_TOKEN_TTL_MINUTES: ${LOGIN_TOKEN_TTL_MINUTES:-15}
+      # Caddy appelle l'API directement et pose X-Forwarded-For = IP du client (il ignore celui envoyé par le client).
+      TRUST_PROXY: "true"
+      MAIL_BACKEND: smtp
+      SMTP_HOST: ${SMTP_HOST:-smtp.tem.scaleway.com}
+      # 2587 (STARTTLS) : Scaleway bloque par défaut 25/465/587 en sortie des VM, Transactional Email écoute aussi ici.
+      SMTP_PORT: ${SMTP_PORT:-2587}
+      SMTP_USER: ${SMTP_USER:?}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?}
+      SMTP_STARTTLS: "true"
+      MAIL_FROM: ${MAIL_FROM:?}
+      RATE_LIMIT_WINDOW_SECONDS: ${RATE_LIMIT_WINDOW_SECONDS:-3600}
+      RATE_LIMIT_MAGIC_LINK_PER_EMAIL: ${RATE_LIMIT_MAGIC_LINK_PER_EMAIL:-5}
+      RATE_LIMIT_MAGIC_LINK_PER_IP: ${RATE_LIMIT_MAGIC_LINK_PER_IP:-20}
+      RATE_LIMIT_VERIFY_PER_IP: ${RATE_LIMIT_VERIFY_PER_IP:-30}
+      RATE_LIMIT_UNE_WRITES_PER_ACCOUNT: ${RATE_LIMIT_UNE_WRITES_PER_ACCOUNT:-60}
+      RATE_LIMIT_UNE_WINDOW_SECONDS: ${RATE_LIMIT_UNE_WINDOW_SECONDS:-60}
+      DEMO_SEED: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    image: ${REGISTRY:?}/citizen-news-api:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    logging: *logging
+    command: ["python", "-m", "app.cli", "run", "--interval-minutes", "${INGEST_INTERVAL_MINUTES:-15}"]
+    environment:
+      <<: *edition-env
+      AI_USERS_ENABLED: ${AI_USERS_ENABLED:-false}
+      AI_MODEL: ${AI_MODEL:-anthropic/claude-haiku-5-5}
+      AI_API_BASE: ${AI_API_BASE:-}
+      AI_UNE_LEAD_MINUTES: ${AI_UNE_LEAD_MINUTES:-60}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Front statique (nginx). Caddy ne lui envoie que les routes hors /api/.
+  web:
+    image: ${REGISTRY:?}/citizen-news-web:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    logging: *logging
+
+  # Seul service exposé : HTTPS (certificat Let's Encrypt automatique) sur ${DOMAIN}, redirection HTTP -> HTTPS.
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

@@ -4,3 +4,5 @@ __pycache__/
 .venv/
 .env
 *.egg-info/
+# Identifiants de la VM de production (voir deploy/host.env.example) : jamais versionnés.
+host.env
