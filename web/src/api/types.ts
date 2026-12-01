@@ -18,9 +18,18 @@ export interface TopicCard {
   updated_at: string;
   /** https validée côté serveur, ou null. Chargée en hotlink par le navigateur. */
   image_url: string | null;
+  /** Clé du thème (classé par le modèle), ou null tant que le sujet n'est pas classé. */
+  theme: string | null;
 }
 
-export type PoolTab = "random" | "recent" | "radar";
+export type PoolTab = "random" | "recent" | "theme";
+
+/** Thème présent dans le bassin du jour, avec son nombre de sujets. */
+export interface ThemeCount {
+  key: string;
+  label: string;
+  count: number;
+}
 
 /** Bassin du jour (contrat V2). `items` : 300 au plus, sans pagination. */
 export interface Pool {
@@ -29,6 +38,8 @@ export interface Pool {
   open: boolean;
   total: number;
   items: TopicCard[];
+  /** Thèmes non vides du bassin entier (quel que soit l'onglet), dans l'ordre d'affichage. */
+  themes: ThemeCount[];
 }
 
 /** Une personnelle de l'édition en cours (sans compteur), contrat V2. */

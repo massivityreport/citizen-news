@@ -20,7 +20,7 @@ const SECTION_TITLES = [
   "Le cycle d’une journée",
   "Comment les articles sont regroupés",
   "Comment fonctionne le tirage au hasard",
-  "« Récents » et « Sous les radars »",
+  "« Récents » et « Par thème »",
   "Comment les unes sont agrégées",
   "Les utilisateurs IA : un point de départ",
   "Pourquoi les compteurs sont cachés pendant la composition",
@@ -44,10 +44,10 @@ describe("Comment ça marche", () => {
       const id = link.getAttribute("href")!.slice(1);
       expect(main.querySelector(`section#${id}`)).not.toBeNull();
     }
-    expect(within(main).getByRole("heading", { level: 3, name: "Sous les radars" })).toBeInTheDocument();
+    expect(within(main).getByRole("heading", { level: 3, name: "Par thème" })).toBeInTheDocument();
   });
 
-  it("contenu : 17 h Paris, heure locale, 24 h, 2 médias, 3 médias, graine, départage, compteurs, limites", async () => {
+  it("contenu : 17 h Paris, heure locale, 24 h, 2 médias, thèmes, graine, départage, compteurs, limites", async () => {
     stubFetch(routes(current()));
     renderApp("/comment-ca-marche");
     await screen.findByRole("heading", { level: 1 });
@@ -58,7 +58,8 @@ describe("Comment ça marche", () => {
     expect(text).toMatch(/dernières 24 heures/);
     expect(text).toMatch(/graine/);
     expect(text).toMatch(/aucune pondération/i);
-    expect(text).toMatch(/trois au plus/);
+    expect(text).toMatch(/un thème parmi huit/);
+    expect(text).toMatch(/un modèle d’IA/);
     expect(text).toMatch(/score/);
     expect(text).toMatch(/plus grand nombre de médias/);
     expect(text).toMatch(/mise à jour est la plus récente/);
@@ -66,7 +67,7 @@ describe("Comment ça marche", () => {
     expect(text).toMatch(/aucun compteur n’est visible/);
     expect(text).toMatch(/lien magique/);
     expect(text).toMatch(/Pas de détection avancée de manipulation/);
-    expect(text).toMatch(/Pas de thèmes/);
+    expect(text).not.toMatch(/Pas de thèmes/);
     expect(text).toMatch(/Pas de recherche/);
     // heure locale du lecteur, dérivée de next_close_at
     const local = screen.getByText((_, el) => el?.tagName === "TIME" && el.getAttribute("datetime") === "2026-11-27T16:00:00Z");

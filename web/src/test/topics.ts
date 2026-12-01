@@ -12,6 +12,7 @@ export const card = (id: number, over: Partial<TopicCard> = {}): TopicCard => ({
   first_seen_at: "2026-11-27T06:00:00Z",
   updated_at: "2026-11-27T09:00:00Z",
   image_url: null,
+  theme: null,
   ...over,
 });
 
@@ -21,6 +22,7 @@ export const pool = (ids: number[], over: Partial<Pool> = {}): Pool => ({
   open: true,
   total: ids.length,
   items: ids.map((i) => card(i)),
+  themes: [],
   ...over,
 });
 

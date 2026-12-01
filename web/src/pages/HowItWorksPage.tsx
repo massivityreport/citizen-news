@@ -12,7 +12,7 @@ const SECTIONS = [
   { id: "cycle", title: "Le cycle d’une journée" },
   { id: "regroupement", title: "Comment les articles sont regroupés" },
   { id: "hasard", title: "Comment fonctionne le tirage au hasard" },
-  { id: "recents-radar", title: "« Récents » et « Sous les radars »" },
+  { id: "recents-themes", title: "« Récents » et « Par thème »" },
   { id: "agregation", title: "Comment les unes sont agrégées" },
   { id: "ia", title: "Les utilisateurs IA : un point de départ" },
   { id: "compteurs", title: "Pourquoi les compteurs sont cachés pendant la composition" },
@@ -131,13 +131,16 @@ export default function HowItWorksPage() {
         </ul>
       </Section>
 
-      <Section id="recents-radar">
+      <Section id="recents-themes">
         <h3>Récents</h3>
         <p>Les sujets classés selon leur date de dernière mise à jour, du plus récent au plus ancien.</p>
-        <h3>Sous les radars</h3>
+        <h3>Par thème</h3>
         <p>
-          Les sujets couverts par <strong>peu de médias : trois au plus</strong>. Seule compte la faible couverture médiatique : le sujet n’est
-          ni jugé moins important ni moins fiable, il est simplement moins repris. Ils sont classés comme dans « Récents ».
+          Chaque sujet reçoit <strong>un thème parmi huit</strong> : Politique, International, Économie, Société, Environnement, Sciences et
+          tech, Culture, Sport. Ce thème est choisi par <strong>un modèle d’IA</strong>, d’après le titre du sujet et ceux des articles qui en
+          parlent ; il sert seulement à parcourir le bassin et ne change rien au score. Seuls les thèmes qui ont des sujets aujourd’hui sont
+          proposés, avec leur nombre de sujets ; dans un thème, les sujets sont classés comme dans « Récents ». Un sujet tout juste apparu
+          peut attendre quelques minutes avant d’être classé : il est déjà dans « Au hasard » et « Récents ».
         </p>
         <p>Un sujet que vous avez déjà dans votre une reste dans la liste, marqué « Dans ma une ».</p>
       </Section>
@@ -216,7 +219,6 @@ export default function HowItWorksPage() {
             <strong>Pas de détection avancée de manipulation</strong> : nous limitons les abus (un compte, une une par jour, limitation de débit),
             mais nous ne repérons pas encore les campagnes coordonnées.
           </li>
-          <li><strong>Pas de thèmes</strong> (politique, sport, culture…) pour le moment.</li>
           <li><strong>Pas de recherche</strong> pour le moment.</li>
         </ul>
       </Section>

@@ -13,12 +13,15 @@ export function TopicCardView({
   inUne,
   position,
   total,
+  themeLabel,
   scrollRef,
 }: {
   topic: TopicCard;
   inUne: boolean;
   position: number;
   total: number;
+  /** Libellé du thème du sujet (classé par le modèle), absent s'il n'est pas classé. */
+  themeLabel?: string;
   scrollRef?: React.Ref<HTMLDivElement>;
 }) {
   return (
@@ -45,6 +48,15 @@ export function TopicCardView({
       <div className={styles.cardScroll} ref={scrollRef}>
         {topic.summary && <p className={styles.summary}>{topic.summary}</p>}
         <p className={styles.counts}>
+          {themeLabel && (
+            <>
+              <span className={styles.themeTag}>
+                <span className={styles.srOnly}>Thème : </span>
+                {themeLabel}
+              </span>{" "}
+              ·{" "}
+            </>
+          )}
           {plural(topic.article_count, "article", "articles")} · {plural(topic.source_count, "média", "médias")}
         </p>
         <p className={styles.counts}>

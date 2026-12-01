@@ -10,6 +10,20 @@ const json = (status: number, body?: unknown, headers?: Record<string, string>) 
 type Body = { email?: string; token?: string; topic_ids?: number[] } | undefined;
 
 const CLOSES = () => new Date(Date.now() + 2 * 3_600_000).toISOString();
+/** Thèmes de l'API (config/themes.yaml), dans l'ordre d'affichage. */
+const THEMES = [
+  { key: "politique", label: "Politique" },
+  { key: "international", label: "International" },
+  { key: "economie", label: "Économie" },
+  { key: "societe", label: "Société" },
+  { key: "environnement", label: "Environnement" },
+  { key: "sciences", label: "Sciences et tech" },
+  { key: "culture", label: "Culture" },
+  { key: "sport", label: "Sport" },
+];
+// Un thème par sujet fictif, sauf le dernier (pas encore classé) ; « International » reste vide.
+const MOCK_THEMES = ["politique", "societe", "economie", "sport", "politique", "culture", "societe", "environnement", "sciences", "societe", "economie", "sport", "culture", null];
+
 const topicCards = Array.from({ length: 14 }, (_, i) => ({
   id: i + 1,
   title: `Sujet de démonstration n° ${i + 1}`,
@@ -23,7 +37,11 @@ const topicCards = Array.from({ length: 14 }, (_, i) => ({
   first_seen_at: new Date(Date.now() - (i + 3) * 3_600_000).toISOString(),
   updated_at: new Date(Date.now() - i * 1_800_000).toISOString(),
   image_url: null,
+  theme: MOCK_THEMES[i],
 }));
+
+const themeCounts = () =>
+  THEMES.map((t) => ({ ...t, count: topicCards.filter((c) => c.theme === t.key).length })).filter((t) => t.count > 0);
 
 /**
  * Simule l'API en interceptant fetch pour les URL /api/*.
@@ -138,8 +156,13 @@ export function installMocks() {
           if (seed.length < 8) return json(422, { detail: "Graine invalide." });
           const h = (id: number) => [...`${seed}:${id}`].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
           items.sort((a, b) => h(a.id) - h(b.id));
-        } else if (tab === "radar") items = items.filter((t) => t.source_count <= 3);
-        return json(200, { edition_date: uneBody().edition_date, closes_at: CLOSES(), open: true, total: items.length, items });
+        } else if (tab === "theme") {
+          const theme = url.searchParams.get("theme");
+          if (theme !== null && !THEMES.some((t) => t.key === theme)) return json(422, { detail: "Thème inconnu." });
+          items = items.filter((t) => t.theme !== null && (theme === null || t.theme === theme));
+        } else if (tab !== "recent") return json(422, { detail: "Onglet inconnu." });
+        if (tab !== "random") items.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+        return json(200, { edition_date: uneBody().edition_date, closes_at: CLOSES(), open: true, total: items.length, items, themes: themeCounts() });
       }
       case "GET /me/une":
         return session ? json(200, uneBody()) : json(401, { detail: "Non connecté." });
