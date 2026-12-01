@@ -28,11 +28,12 @@ Contrat des routes de Citizen News V2 : chaque citoyen compose sa une de 10 suje
   "source_count": 5,
   "first_seen_at": "2026-11-25T18:00:00Z",
   "updated_at": "2026-11-26T09:30:00Z",
-  "image_url": "https://cdn.example.org/photo.jpg"
+  "image_url": "https://cdn.example.org/photo.jpg",
+  "theme": "politique"
 }
 ```
 
-`sources` : un média par entrée (son article le plus récent). `article_count` : tous les articles du sujet ; `source_count` : médias **distincts**. `updated_at` : dernière mise à jour du sujet (arrivée d'un article : le regroupement la recalcule à chaque rattachement, c'est la date de son article le plus récent ; test dans `test_topic_cards.py`). Plus de `support` ni de `reason`.
+`theme` : clé du thème du sujet (`api/config/themes.yaml`), classé par le modèle ; `null` tant qu'il n'est pas classé. `sources` : un média par entrée (son article le plus récent). `article_count` : tous les articles du sujet ; `source_count` : médias **distincts**. `updated_at` : dernière mise à jour du sujet (arrivée d'un article : le regroupement la recalcule à chaque rattachement, c'est la date de son article le plus récent ; test dans `test_topic_cards.py`). Plus de `support` ni de `reason`.
 
 `image_url` : `string | null`, toujours présent. URL **https** d'une image de l'article, validée à l'ingestion : schéma https (mis en minuscules), hôte fait de lettres, chiffres, points et tirets (IDN conservé en punycode) ou IP littérale publique, port valide, sans identifiants, sans espace, caractère de contrôle, antislash ni `" ' < >`, 500 caractères au plus. Les hôtes locaux ou privés sont refusés (`localhost`, `*.localhost`, IP privées, loopback, link-local, réservées ou non spécifiées, IPv4 comme IPv6) : le navigateur du lecteur ferait la requête sur son propre réseau. Valeur : l'image de l'article le plus récent du sujet (`published_at` décroissant, les dates absentes en dernier, puis `id` décroissant ; contrairement à `sources`, `fetched_at` ne sert pas de repli) qui en a une ; `null` si aucun article n'en a.
 
@@ -48,17 +49,20 @@ Pour chaque entrée de flux, premier candidat valide parmi, dans l'ordre : `medi
 
 ## Bassin de sujets (implémenté)
 
-### `GET /api/topics/pool?tab=random|recent|radar&seed=<chaîne>` — public
+### `GET /api/topics/pool?tab=random|recent|theme&seed=<chaîne>&theme=<clé>` — public
 
 `seed` : 8 à 64 caractères `[A-Za-z0-9_-]`. Sujets du jour = au moins un article dans les `POOL_WINDOW_HOURS` dernières heures (24) **et** au moins 2 médias distincts (règle de regroupement inchangée, `min_sources_for_front`). Réponse (plafond 300 items, pas de pagination) :
 
 ```json
-{ "edition_date": "2026-11-27", "closes_at": "2026-11-27T16:00:00Z", "open": true, "total": 42, "items": [ { /* TopicCard */ } ] }
+{ "edition_date": "2026-11-27", "closes_at": "2026-11-27T16:00:00Z", "open": true, "total": 42, "items": [ { /* TopicCard */ } ],
+  "themes": [ { "key": "politique", "label": "Politique", "count": 7 }, { "key": "sport", "label": "Sport", "count": 3 } ] }
 ```
+
+Chaque TopicCard porte `theme` : la clé de son thème (`api/config/themes.yaml`), ou `null` tant que le sujet n'est pas classé (ou si sa clé a quitté le fichier). `themes` : les thèmes **non vides** du bassin entier (quel que soit l'onglet), dans l'ordre du fichier, avec leur nombre de sujets ; `[]` quand rien n'est classé (`THEMES_ENABLED=false`).
 
 - `random` (défaut) : tri par `sha256(seed + ":" + topic_id)` (stable pour une même graine, différent d'une graine à l'autre, sans pondération). `seed` **obligatoire** pour `random` (`422` sinon). Le **client** garde la graine (stockage du navigateur, une par session de navigation) et la liste des sujets déjà vus : il présente d'abord les vus dans l'ordre de passage, puis les non vus dans l'ordre du serveur ; un nouveau sujet s'insère ainsi au hasard parmi les non vus.
 - `recent` : `updated_at` décroissant, puis `id` décroissant.
-- `radar` : sujets du bassin avec `source_count <= RADAR_MAX_SOURCES` (3), même ordre que `recent`. Seule la faible couverture médiatique compte.
+- `theme` : les sujets **classés** du bassin, même ordre que `recent` ; avec `theme=<clé>`, ceux de ce thème seulement. `theme` n'est accepté qu'avec `tab=theme` et doit être une clé du fichier (`422` sinon). Le front fait une seule requête sans `theme` et filtre lui-même (les compteurs de `themes` donnent les puces). Remplace l'ancien onglet `radar` (`422` désormais).
 
 Les sujets déjà dans la une de l'utilisateur restent dans la liste (le client les marque « Dans ma une »). Aucun compteur d'approbation.
 
