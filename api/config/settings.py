@@ -54,8 +54,6 @@ class Settings(BaseSettings):
     edition_timezone: str = "Europe/Paris"
     # A topic is in the daily pool when one of its articles is newer than this (independent of the clustering window).
     pool_window_hours: int = Field(24, ge=1, le=24 * 30)
-    # "Radar" tab: topics covered by at most this many distinct media.
-    radar_max_sources: int = Field(3, ge=1)
     # Allows `python -m app.cli seed-demo` (fictional media and topics). Development only: refused with COOKIE_SECURE=true.
     demo_seed: bool = False
     # Back office: one shared password (no accounts). SecretStr keeps it out of reprs and logs.
@@ -78,6 +76,9 @@ class Settings(BaseSettings):
     ai_une_lead_minutes: int = Field(60, ge=1, le=24 * 60)
     # Seconds allowed for one model call.
     ai_timeout_seconds: float = Field(120, gt=0)
+    # Themes of the topics ("Par thème" tab, see services/themes.py): classified by the same model (AI_MODEL,
+    # AI_API_BASE, provider key) in a worker thread. Off by default: the tab then stays empty.
+    themes_enabled: bool = False
 
     @field_validator("cors_origins", mode="before")
     @classmethod

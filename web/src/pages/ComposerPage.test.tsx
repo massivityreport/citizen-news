@@ -30,7 +30,7 @@ function mount(o: Opts = {}) {
     "GET /api/me": () => (o.me ? res(200, { email: "a@b.fr" }) : res(401, {})),
     "GET /api/topics/pool": (_i, url) => {
       const tab = new URL(url, "http://x").searchParams.get("tab");
-      return res(200, tab === "radar" ? { ...p, items: p.items.filter((t) => t.source_count <= 3) } : tab === "recent" ? { ...p, items: [...p.items].reverse() } : p);
+      return res(200, tab === "theme" ? { ...p, items: p.items.filter((t) => t.theme !== null) } : tab === "recent" ? { ...p, items: [...p.items].reverse() } : p);
     },
     "GET /api/me/une": () => res(200, state.une),
     ...o.routes,
@@ -97,7 +97,7 @@ describe("Composer : écran principal", () => {
     expect(screen.getByText("Non enregistrée")).toBeInTheDocument();
     expect(screen.getAllByText("Place libre")).toHaveLength(10);
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual(["Au hasard", "Récents", "Sous les radars"]);
+    expect(tabs.map((t) => t.textContent)).toEqual(["Au hasard", "Récents", "Par thème"]);
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("position")).toHaveTextContent("1/12");
     expect(screen.getByRole("button", { name: /Précédent/ })).toBeDisabled();
@@ -258,7 +258,7 @@ describe("Composer : onglets, graine, sans répétition", () => {
     expect(recentCall.searchParams.has("seed")).toBe(false);
     screen.getByRole("tab", { name: "Récents" }).focus();
     await userEvent.keyboard("{ArrowRight}");
-    expect(await screen.findByRole("tab", { name: "Sous les radars" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("tab", { name: "Par thème" })).toHaveAttribute("aria-selected", "true");
     await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
     expect(screen.getByRole("tab", { name: "Au hasard" })).toHaveAttribute("aria-selected", "true");
     expect(title()).toBe("Sujet 3");
@@ -266,12 +266,51 @@ describe("Composer : onglets, graine, sans répétition", () => {
     expect(title()).toBe("Sujet 11");
   });
 
-  it("Sous les radars : états vides", async () => {
+  it("Par thème : rien de classé, message d'attente et aucune puce", async () => {
     mount({ pool: { ...pool([1, 2]), items: [card(1), card(2)] } });
     renderPage();
     await screen.findByRole("heading", { level: 3, name: "Sujet 1" });
-    await userEvent.click(screen.getByRole("tab", { name: "Sous les radars" }));
-    expect(await screen.findByText(/Aucun sujet peu couvert/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Par thème" }));
+    expect(await screen.findByText(/pas encore classés par thème/)).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Thèmes" })).toBeNull();
+  });
+
+  it("Par thème : puces des thèmes non vides, la première choisie, liste filtrée, retour au début à chaque thème", async () => {
+    const items = [
+      card(1, { theme: "politique", title: "Budget" }),
+      card(2, { theme: "sport", title: "Match" }),
+      card(3, { theme: "politique", title: "Élections" }),
+      card(4, { theme: null, title: "Pas classé" }),
+      card(5, { theme: "sport", title: "Marathon" }),
+    ];
+    const themes = [
+      { key: "politique", label: "Politique", count: 2 },
+      { key: "sport", label: "Sport", count: 2 },
+    ];
+    const { fn } = mount({ pool: { ...pool([1, 2, 3, 4, 5]), items, themes } });
+    renderPage();
+    await screen.findByRole("heading", { level: 3 });
+    await userEvent.click(screen.getByRole("tab", { name: "Par thème" }));
+    const group = await screen.findByRole("group", { name: "Thèmes" });
+    const chips = within(group).getAllByRole("button");
+    expect(chips.map((c) => c.textContent)).toEqual(["Politique, 2 sujets", "Sport, 2 sujets"]);
+    expect(chips[0]).toHaveAttribute("aria-pressed", "true");
+    expect(title()).toBe("Budget");
+    expect(screen.getByTestId("position")).toHaveTextContent("1/2");
+    expect(screen.getByText("Politique", { selector: "span" })).toBeInTheDocument(); // thème affiché sur la carte
+    await next();
+    expect(title()).toBe("Élections");
+    await userEvent.click(chips[1]);
+    expect(chips[1]).toHaveAttribute("aria-pressed", "true");
+    expect(title()).toBe("Match");
+    expect(screen.getByTestId("position")).toHaveTextContent("1/2");
+    await next();
+    expect(title()).toBe("Marathon");
+    expect(screen.getByRole("button", { name: /Suivant/ })).toBeDisabled();
+    // une seule requête par onglet : le filtre par thème se fait sur la liste reçue, sans graine
+    const themeCalls = fn.mock.calls.map(([u]) => new URL(u, "http://x")).filter((u) => u.searchParams.get("tab") === "theme");
+    expect(themeCalls.length).toBeGreaterThanOrEqual(1);
+    expect(themeCalls.every((u) => !u.searchParams.has("seed") && !u.searchParams.has("theme"))).toBe(true);
   });
 
   it("au hasard : tout le bassin défile sans répétition, et la reprise repart des sujets vus", async () => {

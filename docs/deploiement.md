@@ -49,7 +49,17 @@ Secret Manager > créer le secret **`citizen-news-prod`** (type clé/valeur ou o
 }
 ```
 
-- Optionnel, dans le même JSON : `"AI_USERS_ENABLED": "true"` et `"ANTHROPIC_API_KEY": "…"` (ou `AI_MODEL` / `AI_API_BASE` / `MISTRAL_API_KEY`), et toute variable de réglage du compose (`EDITION_HOUR`, `INGEST_INTERVAL_MINUTES`…).
+- Optionnel, dans le même JSON : le modèle des utilisateurs IA et du classement par thème, puis les deux interrupteurs (indépendants). Avec les Generative APIs de Scaleway (clé d'une application IAM dédiée) :
+
+  ```json
+  "AI_MODEL": "openai/mistral-small-3.2-24b-instruct-2506",
+  "AI_API_BASE": "https://api.scaleway.ai/v1",
+  "OPENAI_API_KEY": "<clé secrète de l'application IAM>",
+  "AI_USERS_ENABLED": "true",
+  "THEMES_ENABLED": "true"
+  ```
+
+  `THEMES_ENABLED` remplit l'onglet « Par thème » (sinon il reste vide). Après l'avoir activé, rattraper les sujets déjà dans le bassin sans attendre : `docker compose exec worker python -m app.cli classify-themes`. Ou un autre fournisseur (`ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`…). Et toute variable de réglage du compose (`EDITION_HOUR`, `INGEST_INTERVAL_MINUTES`…).
 - Interdits dans les valeurs : apostrophe `'` et retour à la ligne (`deploy.sh` refuse le secret et garde l'ancien `.env`). `POSTGRES_PASSWORD` : lettres, chiffres, `_`, `-` seulement (il entre tel quel dans l'URL de connexion).
 - `MAIL_FROM` absent : `Citizen News <no-reply@DOMAIN>`.
 - Notez l'**ID du secret**.

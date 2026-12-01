@@ -23,6 +23,13 @@ class TopicCard(BaseModel):
     first_seen_at: datetime
     updated_at: datetime
     image_url: str | None
+    theme: str | None  # key of config/themes.yaml, null while not classified
+
+
+class ThemeCount(BaseModel):
+    key: str
+    label: str
+    count: int  # topics of the whole pool with this theme (whatever the tab)
 
 
 class PoolOut(BaseModel):
@@ -31,6 +38,7 @@ class PoolOut(BaseModel):
     open: bool
     total: int  # topics of the tab (items is capped at 300)
     items: list[TopicCard]
+    themes: list[ThemeCount]  # non-empty themes of the pool, in display order
 
 
 class UneOut(BaseModel):

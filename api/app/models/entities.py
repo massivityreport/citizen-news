@@ -61,6 +61,12 @@ class Topic(Base):
     # attaches articles (it is what the "Récents" tab sorts on and what the pool window reads).
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     created_at: Mapped[datetime] = _now()
+    # Theme key from config/themes.yaml, set by the model (services/themes.py). NULL: not classified (yet).
+    theme: Mapped[str | None] = mapped_column(String(30))
+    # Classification bookkeeping for the retry policy: failed attempts (error or invalid answer) and the time of
+    # the last attempt (cooldown between attempts, then give up after THEME_MAX_ATTEMPTS).
+    theme_attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    theme_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Article(Base):

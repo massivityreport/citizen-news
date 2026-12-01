@@ -21,7 +21,7 @@ type Notice = { kind: "error"; text: string } | { kind: "merge"; text: string } 
 const EMPTY_TEXT: Record<PoolTab, string> = {
   random: "Aucun sujet n’est encore disponible aujourd’hui. Revenez un peu plus tard.",
   recent: "Aucun sujet récent pour le moment.",
-  radar: "Aucun sujet peu couvert par les médias pour le moment.",
+  theme: "Les sujets du jour ne sont pas encore classés par thème. Revenez un peu plus tard.",
 };
 
 export default function ComposerPage() {
@@ -30,7 +30,9 @@ export default function ComposerPage() {
   const seen = useSyncExternalStore(subscribeSeen, getSeen);
   const [tab, setTab] = useState<PoolTab>("random");
   const [view, setView] = useState<"browse" | "review">("browse");
-  const [positions, setPositions] = useState<Positions>({ random: null, recent: null, radar: null });
+  const [positions, setPositions] = useState<Positions>({ random: null, recent: null, theme: null });
+  // « Par thème » : thème choisi (null : le premier de la liste).
+  const [chip, setChip] = useState<string | null>(null);
   const [replacing, setReplacing] = useState<{ id: number; place: number } | null>(null);
   const [status, setStatus] = useState("");
   const [notice, setNotice] = useState<Notice>(null);
@@ -64,10 +66,27 @@ export default function ComposerPage() {
     return m;
   }, [random.data, other.data]);
 
+  // Thèmes non vides du bassin (même liste quel que soit l'onglet) ; libellés pour les cartes.
+  const themes = useMemo(() => (tab === "theme" ? other.data : random.data)?.themes ?? [], [tab, other.data, random.data]);
+  const themeLabels = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const t of [...(other.data?.themes ?? []), ...(random.data?.themes ?? [])]) m.set(t.key, t.label);
+    return m;
+  }, [random.data, other.data]);
+  const activeTheme = chip !== null && themes.some((t) => t.key === chip) ? chip : (themes[0]?.key ?? null);
+
   const items = useMemo(() => {
     const list = query.data?.items ?? [];
+    if (tab === "theme") return list.filter((t) => t.theme === activeTheme);
     return tab === "random" ? orderRandom(list, seen) : list;
-  }, [query.data, tab, seen]);
+  }, [query.data, tab, seen, activeTheme]);
+
+  function chooseTheme(key: string) {
+    if (key === activeTheme) return;
+    setChip(key);
+    setPositions((p) => ({ ...p, theme: null })); // un autre thème repart de son premier sujet
+    setNotice(null);
+  }
 
   // Position : retenue par sujet (la carte courante reste en place quand la liste est rafraîchie) et par onglet.
   const pos = positions[tab];
@@ -228,13 +247,14 @@ export default function ComposerPage() {
   } else {
     body = (
       <Carousel
-        key={tab}
+        key={tab === "theme" ? `theme:${activeTheme}` : tab}
         topic={topic}
         inUne={inUneSet.has(topic.id)}
         position={index + 1}
         total={items.length}
         actions={actions}
         disabled={readOnly}
+        themeLabel={topic.theme ? themeLabels.get(topic.theme) : undefined}
       />
     );
   }
@@ -323,6 +343,26 @@ export default function ComposerPage() {
       <h2 className={styles.srOnly}>Sujets à explorer</h2>
       <ExploreTabs value={tab} onChange={(t) => (setTab(t), setNotice(null))} />
       <div role="tabpanel" id={PANEL_ID} aria-labelledby={tabId(tab)} aria-label={TABS.find((t) => t.id === tab)?.label}>
+        {tab === "theme" && themes.length > 0 && (
+          <div role="group" aria-label="Thèmes" className={styles.chips}>
+            {themes.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                className={styles.chip}
+                aria-pressed={t.key === activeTheme}
+                onClick={() => chooseTheme(t.key)}
+              >
+                {t.label}
+                <span className={styles.chipCount}>
+                  <span className={styles.srOnly}>, </span>
+                  {t.count}
+                  <span className={styles.srOnly}> {t.count > 1 ? "sujets" : "sujet"}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
         {body}
       </div>
 

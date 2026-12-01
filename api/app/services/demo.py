@@ -2,8 +2,8 @@
 
 What it creates (everything recognisable: reserved `.invalid` domains, "[Démo]" title prefix):
 - 5 demo media (inactive: the worker never tries to fetch them) and ~20 topics with articles from the last 24 h:
-  widely covered ones (4-5 media), a few covered by 2-3 media (the "Sous les radars" tab), some with an https
-  `image_url`;
+  widely covered ones (4-5 media), a few covered by 2-3 media, some with an https `image_url`, each with a theme
+  (the "Par thème" tab) but one;
 - 12 fictional accounts (`demo-NN@example.invalid`, no mail is ever sent) whose unes for the edition in progress
   (`edition_state`) give a ranking with ties, one of them straddling the cut between rank 10 and 11, and topics
   without any approval;
@@ -71,6 +71,15 @@ TOPICS: tuple[tuple[str, int, float, bool, int | None], ...] = (
     ("Réforme du permis de conduire : ce qui change en janvier", 5, 4.5, False, None),
 )
 
+# Theme of each topic of TOPICS (same order), as the model would set it: the "Par thème" tab has content without
+# a model. The last one stays unclassified (NULL), like a topic the model has not seen yet.
+THEMES: tuple[str | None, ...] = (
+    "politique", "societe", "environnement", "sport", "politique", "societe", "sciences", "societe", "environnement",
+    "culture", "sciences", "economie", "economie", "societe", "culture", "economie", "sport", "culture",
+    "environnement", None,
+)
+assert len(THEMES) == len(TOPICS)
+
 PAST_TITLES = (
     "Sommet européen : accord de dernière minute sur le budget commun",
     "Tempête sur la côte atlantique : des milliers de foyers sans électricité",
@@ -130,6 +139,7 @@ def seed_demo(session: Session, seed: int = 1, now: datetime | None = None, rese
             summary=f"Sujet fictif de démonstration : {title[0].lower()}{title[1:]}.",
             first_seen_at=updated - timedelta(hours=1 + rng.random() * 3),
             updated_at=updated,
+            theme=THEMES[k],
         )
         session.add(topic)
         session.flush()

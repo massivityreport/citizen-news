@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Vérification de bout en bout de l'API Citizen News V2 (bibliothèque standard seule, aucune dépendance).
 
-    python3 scripts/smoke.py [--base http://localhost:8000] [--radar-max 3]
+    python3 scripts/smoke.py [--base http://localhost:8000]
     ADMIN_PASSWORD=… python3 scripts/smoke.py          # ajoute la partie admin
 
 --base       l'API (http://localhost:8000, publié par docker compose en local) ou le front nginx qui la proxifie
              (http://localhost:8080). Ne vérifie PAS le front lui-même.
---radar-max  valeur de RADAR_MAX_SOURCES de l'API (défaut 3).
 ADMIN_PASSWORD (variable d'environnement, jamais en argument) : sans elle, la partie admin est sautée (dit).
 
 Ce que le script vérifie, dans l'ordre :
-  Public  : GET /api/health ; GET /api/topics/pool (3 onglets : random avec graine stable, recent, radar ; 422 sans
-            graine ; cartes complètes, image_url null ou https ; AUCUN compteur ni classement dans le bassin) ;
+  Public  : GET /api/health ; GET /api/topics/pool (3 onglets : random avec graine stable, recent, theme avec les
+            compteurs par thème et le filtre theme=<clé> ; 422 sans graine ; cartes complètes, image_url null ou
+            https ; AUCUN compteur d'approbation ni classement dans le bassin) ;
             GET /api/edition/current ; GET /api/editions ; GET /api/editions/{date} (200 pour une édition existante,
             404 pour une date sans édition, 422 pour une date mal formée) ; édition publiée = classement figé.
   Anonyme : 401 sur /api/me, /api/me/une et /api/admin/edition/preview ; POST /api/auth/magic-link avec un brouillon
@@ -37,7 +37,7 @@ import urllib.request
 
 FORBIDDEN_KEYS = re.compile(r"approval|score|vote|support|reason|rank|proportion|participant", re.I)
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
-CARD_KEYS = {"id", "title", "summary", "sources", "article_count", "source_count", "first_seen_at", "updated_at", "image_url"}
+CARD_KEYS = {"id", "title", "summary", "sources", "article_count", "source_count", "first_seen_at", "updated_at", "image_url", "theme"}
 
 
 class Gap(Exception):
@@ -104,7 +104,7 @@ def check_card(card: dict, where: str) -> None:
     )
 
 
-def public(c: Client, radar_max: int) -> list[int]:
+def public(c: Client) -> list[int]:
     print("Public")
     _, h = c.call("GET", "/api/health", expect=200)
     check(h == {"status": "ok"}, "GET /api/health")
@@ -124,8 +124,24 @@ def public(c: Client, radar_max: int) -> list[int]:
     c.call("GET", "/api/topics/pool?tab=inconnu&seed=" + seed, expect=422)
     ok("onglet inconnu : 422")
     _, recent = c.call("GET", "/api/topics/pool?tab=recent", expect=200)
-    _, radar = c.call("GET", "/api/topics/pool?tab=radar", expect=200)
-    ok(f"3 onglets joignables : random {len(items)} / recent {len(recent['items'])} / radar {len(radar['items'])} sujet(s)")
+    _, by_theme = c.call("GET", "/api/topics/pool?tab=theme", expect=200)
+    ok(f"3 onglets joignables : random {len(items)} / recent {len(recent['items'])} / theme {len(by_theme['items'])} sujet(s)")
+    c.call("GET", "/api/topics/pool?tab=theme&theme=inconnu", expect=422)
+    ok("thème inconnu : 422")
+    themes = pool.get("themes", [])
+    listed = ", ".join("%s %d" % (t["label"], t["count"]) for t in themes) or "aucun (THEMES_ENABLED ?)"
+    check(
+        all({"key", "label", "count"} == set(t) and t["count"] > 0 for t in themes) and themes == by_theme["themes"],
+        f"thèmes du bassin : {listed}",
+    )
+    keys = {t["key"] for t in themes}
+    check(all(i["theme"] in keys for i in by_theme["items"]) and by_theme["total"] == sum(t["count"] for t in themes),
+          "theme : les sujets classés du bassin, autant que la somme des compteurs")
+    if themes:
+        first = themes[0]
+        _, one = c.call("GET", f"/api/topics/pool?tab=theme&theme={first['key']}", expect=200)
+        check(one["total"] == first["count"] and all(i["theme"] == first["key"] for i in one["items"]),
+              f"theme={first['key']} : {first['count']} sujet(s) de ce thème")
     if not items:
         note("bassin vide : lancez `python -m app.cli seed-demo` (DEMO_SEED=true) ou refresh ; contrôles de cartes sautés")
         ids: list[int] = []
@@ -135,11 +151,6 @@ def public(c: Client, radar_max: int) -> list[int]:
         check([i["id"] for i in again["items"]] == [i["id"] for i in items], "random : même graine, même ordre")
         check({i["id"] for i in items} == {i["id"] for i in recent["items"]}, "random et recent listent les mêmes sujets")
         check([i["updated_at"] for i in recent["items"]] == sorted((i["updated_at"] for i in recent["items"]), reverse=True), "recent : du plus récent au plus ancien")
-        check(all(i["source_count"] <= radar_max for i in radar["items"]), f"radar : au plus {radar_max} média(s) par sujet")
-        check(
-            {i["id"] for i in radar["items"]} == {i["id"] for i in recent["items"] if i["source_count"] <= radar_max},
-            "radar = les sujets du bassin peu couverts",
-        )
         ids = [i["id"] for i in items]
 
     _, cur = c.call("GET", "/api/edition/current", expect=200)
@@ -228,11 +239,10 @@ def admin(base: str, password: str) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base", default="http://localhost:8000")
-    ap.add_argument("--radar-max", type=int, default=3)
     args = ap.parse_args()
     password = os.environ.get("ADMIN_PASSWORD", "")
     try:
-        ids = public(Client(args.base), args.radar_max)
+        ids = public(Client(args.base))
         anonymous(Client(args.base), ids)
         if password:
             admin(args.base, password)

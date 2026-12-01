@@ -5,7 +5,7 @@ import styles from "./composer.module.css";
 export const TABS: { id: PoolTab; label: string }[] = [
   { id: "random", label: "Au hasard" },
   { id: "recent", label: "Récents" },
-  { id: "radar", label: "Sous les radars" },
+  { id: "theme", label: "Par thème" },
 ];
 
 export const tabId = (t: PoolTab) => `tab-${t}`;

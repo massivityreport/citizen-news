@@ -15,6 +15,7 @@ from tests.helpers import FOOT, METEO, RETRAITES, make_article, make_sources, ma
 NOW = datetime.now(UTC)
 CARD_KEYS = {
     "id", "title", "summary", "sources", "article_count", "source_count", "first_seen_at", "updated_at", "image_url",
+    "theme",
 }
 
 

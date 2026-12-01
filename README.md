@@ -6,7 +6,7 @@
 
 ```
 flux RSS ─ingest─▶ articles ─cluster─▶ sujets ──▶ bassin du jour (articles des POOL_WINDOW_HOURS dernières heures, >= 2 médias)
-                                                     │  onglets : Au hasard (graine du navigateur) · Récents · Sous les radars (<= RADAR_MAX_SOURCES médias)
+                                                     │  onglets : Au hasard (graine du navigateur) · Récents · Par thème (thème classé par le modèle)
 citoyen connecté : compose sa une (<= 10 sujets) jusqu'à EDITION_HOUR h ───┘
 17 h (EDITION_HOUR, EDITION_TIMEZONE) : le worker agrège (score = nombre de unes qui contiennent le sujet ; égalités :
    médias distincts, puis fraîcheur, puis id) et publie l'édition : les 10 premiers, figés (titre, résumé, sources, approbations)
@@ -16,7 +16,7 @@ citoyen connecté : compose sa une (<= 10 sujets) jusqu'à EDITION_HOUR h ──
 - **Heure** : `EDITION_HOUR` h dans le fuseau `EDITION_TIMEZONE` (17 h Europe/Paris = 16 h UTC en hiver, 15 h en été ; le changement d'heure est géré). `edition_date` est la date **locale** du jour de clôture : c'est la clé de l'édition et son permalien. Dès l'heure de clôture, la une du jour n'est plus modifiable (même si le worker a du retard) ; la une du lendemain s'ouvre à la publication.
 - **Bassin** : un sujet y est s'il a un article daté dans les `POOL_WINDOW_HOURS` (24) dernières heures **et** au moins 2 médias distincts. Le bassin n'expose **aucun compteur** d'approbation avant la publication. À la clôture, seuls comptent les sujets encore dans le bassin à cet instant.
 - **Utilisateurs IA** : seize comptes IA, inspirés des clusters de [Cluster17](https://cluster17.com/les-clusters/), composent leur une une heure avant la clôture et comptent comme des participants : un a priori qui s'efface quand les citoyens sont nombreux. Désactivés par défaut ; voir [api/README.md](api/README.md#utilisateurs-ia).
-- **Sous les radars** : sujets du bassin couverts par au plus `RADAR_MAX_SOURCES` (3) médias.
+- **Par thème** : chaque sujet du bassin reçoit un thème parmi huit ([api/config/themes.yaml](api/config/themes.yaml) : Politique, International, Économie, Société, Environnement, Sciences et tech, Culture, Sport), choisi par le modèle des utilisateurs IA dans un fil du worker toutes les 5 minutes. L'onglet propose les thèmes non vides avec leur nombre de sujets, triés comme « Récents ». Désactivé par défaut (`THEMES_ENABLED`) : l'onglet reste alors vide ; voir [api/README.md](api/README.md#thèmes-des-sujets).
 - **Limites de débit** (en mémoire, par processus API ; `429` + `Retry-After`) : lien magique par e-mail (5/h) et par IP (20/h), vérification par IP (30/h), connexion admin par IP (10 par 15 min), écritures de la une par compte (`RATE_LIMIT_UNE_WRITES_PER_ACCOUNT`, 60 par `RATE_LIMIT_UNE_WINDOW_SECONDS`, 60 s). Détail dans [api/README.md](api/README.md#limitation-de-débit).
 
 ## Prérequis
@@ -95,7 +95,7 @@ Variables d'environnement (voir `.env.example`) :
 | `TRUST_PROXY` | `true` derrière un reverse proxy (défaut du compose : nginx du service `web`) : l'IP cliente est la dernière entrée de `X-Forwarded-For` (sinon l'en-tête est ignoré) |
 | `EDITION_HOUR`, `EDITION_TIMEZONE` | Heure de clôture (17) et fuseau (`Europe/Paris`) ; changement d'heure géré. **L'API et le worker doivent avoir les mêmes valeurs** (le compose les passe aux deux) |
 | `POOL_WINDOW_HOURS` | Fenêtre du bassin, en heures (24) : un sujet y est s'il a un article plus récent (et au moins 2 médias). Même remarque : API et worker |
-| `RADAR_MAX_SOURCES` | Onglet « Sous les radars » : sujets couverts par au plus ce nombre de médias distincts (3) |
+| `THEMES_ENABLED` | `true` : le worker classe les sujets du bassin par thème avec le modèle des utilisateurs IA (`AI_MODEL`, `AI_API_BASE`, clé du fournisseur) ; `false` par défaut |
 | `RATE_LIMIT_UNE_WRITES_PER_ACCOUNT`, `RATE_LIMIT_UNE_WINDOW_SECONDS` | Écritures de la une par compte (60) sur la fenêtre (60 s) ; `429` au-delà |
 | `DEMO_SEED` | `true` autorise `python -m app.cli seed-demo` (données fictives, développement seulement ; refusé avec `COOKIE_SECURE=true`) et `close-edition --now` sans `--dry-run` |
 | `RATE_LIMIT_*` | Limites de débit (voir [api/README.md](api/README.md)) |
@@ -127,12 +127,12 @@ Commandes `ingest`, `cluster`, `refresh`, `close-edition`, `run`, `seed-demo`, r
 docker compose run --rm -e DEMO_SEED=true api python -m app.cli seed-demo [--seed 1] [--reset]
 ```
 
-Développement seulement : refusé sans `DEMO_SEED=true` et avec `COOKIE_SECURE=true` ; ne l'exécutez jamais en production (`DEMO_SEED` doit y rester `false`), et le compose ne le lance jamais tout seul. Crée 5 médias fictifs inactifs (le worker ne les interroge pas), 20 sujets « [Démo] … » avec des articles des dernières 24 h (la plupart couverts par 3 à 5 médias, quelques-uns par 2 ou 3 pour « Sous les radars », certains avec une image `https://images.demo.invalid/…`), 12 comptes fictifs `demo-NN@example.invalid` (aucun e-mail n'est jamais envoyé) dont les unes pour l'édition en cours donnent un classement avec des égalités et une égalité à cheval sur la coupure 10/11 (visible dans l'aperçu admin), et 3 éditions passées publiées (veilles, avant-veilles…) pour l'historique, les permaliens et le backoffice. Idempotent : relancer remplace les données de démo, sans doublon et sans toucher aux données réelles ; `--reset` supprime en plus **toutes** les éditions et toutes les unes (calendrier vierge). Pour tester la clôture sans attendre 17 h : `python -m app.cli close-edition --dry-run --now 2026-11-27T16:05:00Z` (classement à cette heure) puis, avec `DEMO_SEED=true`, la même commande sans `--dry-run` (publie vraiment : l'option `--now`, fuseau obligatoire, est refusée sans `--dry-run` hors développement).
+Développement seulement : refusé sans `DEMO_SEED=true` et avec `COOKIE_SECURE=true` ; ne l'exécutez jamais en production (`DEMO_SEED` doit y rester `false`), et le compose ne le lance jamais tout seul. Crée 5 médias fictifs inactifs (le worker ne les interroge pas), 20 sujets « [Démo] … » avec des articles des dernières 24 h (couverts par 2 à 5 médias, tous classés par thème sauf un pour « Par thème », certains avec une image `https://images.demo.invalid/…`), 12 comptes fictifs `demo-NN@example.invalid` (aucun e-mail n'est jamais envoyé) dont les unes pour l'édition en cours donnent un classement avec des égalités et une égalité à cheval sur la coupure 10/11 (visible dans l'aperçu admin), et 3 éditions passées publiées (veilles, avant-veilles…) pour l'historique, les permaliens et le backoffice. Idempotent : relancer remplace les données de démo, sans doublon et sans toucher aux données réelles ; `--reset` supprime en plus **toutes** les éditions et toutes les unes (calendrier vierge). Pour tester la clôture sans attendre 17 h : `python -m app.cli close-edition --dry-run --now 2026-11-27T16:05:00Z` (classement à cette heure) puis, avec `DEMO_SEED=true`, la même commande sans `--dry-run` (publie vraiment : l'option `--now`, fuseau obligatoire, est refusée sans `--dry-run` hors développement).
 
 ## Vérification : `smoke.py`
 
 ```bash
-python3 scripts/smoke.py [--base http://localhost:8000] [--radar-max 3]   # --base : l'API, ou le front nginx (8080) qui la proxifie
+python3 scripts/smoke.py [--base http://localhost:8000]                   # --base : l'API, ou le front nginx (8080) qui la proxifie
 ADMIN_PASSWORD=… python3 scripts/smoke.py                                 # ajoute la partie admin
 ```
 

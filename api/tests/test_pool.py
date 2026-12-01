@@ -43,7 +43,8 @@ def test_envelope_and_headers(pooled, session, media):
     assert r.headers["cache-control"] == "no-store"
     body = r.json()
     assert (body["edition_date"], body["closes_at"], body["open"], body["total"]) == ("2026-11-27", "2026-11-27T16:00:00Z", True, 1)
-    assert set(body["items"][0]) == {"id", "title", "summary", "sources", "article_count", "source_count", "first_seen_at", "updated_at", "image_url"}
+    assert set(body["items"][0]) == {"id", "title", "summary", "sources", "article_count", "source_count", "first_seen_at", "updated_at", "image_url", "theme"}
+    assert body["items"][0]["theme"] is None and body["themes"] == []
 
 
 def test_pool_is_public_and_empty_pool_is_fine(pooled):
@@ -85,14 +86,36 @@ def test_recent_tab_orders_by_updated_at_then_id_desc(pooled, session, media):
     assert ids(pool(pooled, tab="recent")) == [new.id, t2.id, t1.id, old.id]
 
 
-def test_radar_tab_keeps_low_coverage_only_in_recent_order(pooled, session, media):
-    small = make_topic(session, "petit", media[:2], hours_ago=5, now=NOW)
-    edge = make_topic(session, "limite", media[:3], hours_ago=2, now=NOW)
-    big = make_topic(session, "gros", media[:4], hours_ago=1, now=NOW)
+def test_theme_tab_keeps_classified_topics_in_recent_order(pooled, session, media):
+    old_pol = make_topic(session, "pol ancien", media[:2], hours_ago=5, now=NOW, theme="politique")
+    sport = make_topic(session, "sport", media[:3], hours_ago=3, now=NOW, theme="sport")
+    new_pol = make_topic(session, "pol récent", media[:2], hours_ago=1, now=NOW, theme="politique")
+    unclassified = make_topic(session, "sans thème", media[:2], hours_ago=0.5, now=NOW)
+    removed = make_topic(session, "thème retiré", media[:2], hours_ago=0.5, now=NOW, theme="ancien_theme")
     session.commit()
-    r = pool(pooled, tab="radar")
-    assert ids(r) == [edge.id, small.id] and big.id not in ids(r)
-    assert r.json()["total"] == 2
+    r = pool(pooled, tab="theme")
+    assert ids(r) == [new_pol.id, sport.id, old_pol.id] and r.json()["total"] == 3
+    assert unclassified.id not in ids(r) and removed.id not in ids(r)
+    r = pool(pooled, tab="theme", theme="politique")
+    assert ids(r) == [new_pol.id, old_pol.id] and r.json()["total"] == 2
+    assert {i["id"]: i["theme"] for i in r.json()["items"]} == {new_pol.id: "politique", old_pol.id: "politique"}
+    assert ids(pool(pooled, tab="theme", theme="culture")) == []
+
+
+def test_theme_counts_cover_the_whole_pool_in_config_order_whatever_the_tab(pooled, session, media):
+    make_topic(session, "s1", media[:2], hours_ago=1, now=NOW, theme="sport")
+    make_topic(session, "s2", media[:2], hours_ago=1, now=NOW, theme="sport")
+    make_topic(session, "p", media[:2], hours_ago=1, now=NOW, theme="politique")
+    make_topic(session, "x", media[:2], hours_ago=1, now=NOW)  # unclassified: not counted
+    make_topic(session, "hors bassin", media[:2], hours_ago=30, now=NOW, theme="culture")  # out of the pool
+    make_topic(session, "retiré", media[:2], hours_ago=1, now=NOW, theme="ancien_theme")  # not in themes.yaml
+    session.commit()
+    expected = [{"key": "politique", "label": "Politique", "count": 1}, {"key": "sport", "label": "Sport", "count": 2}]
+    for params in ({}, {"tab": "recent"}, {"tab": "theme"}, {"tab": "theme", "theme": "sport"}):
+        assert pool(pooled, **params).json()["themes"] == expected
+    # a theme key that left themes.yaml reads as unclassified on the cards too
+    cards = {i["title"]: i["theme"] for i in pool(pooled, tab="recent").json()["items"]}
+    assert cards["retiré"] is None and cards["s1"] == "sport" and cards["x"] is None
 
 
 def test_random_tab_is_stable_per_seed_and_differs_between_seeds(pooled, session, media):
@@ -123,15 +146,20 @@ def test_random_order_ignores_freshness_and_coverage(pooled, session, media):
     {"tab": "random", "seed": "avec espace!"},
     {"tab": "recent", "seed": "bad seed!!"},
     {"tab": "inconnu", "seed": SEED},
+    {"tab": "radar"},  # replaced by "theme"
+    {"tab": "theme", "theme": "inconnu"},
+    {"tab": "recent", "theme": "sport"},  # theme only with the theme tab
+    {"tab": "theme", "theme": "x" * 31},
 ])
 def test_invalid_parameters_are_422(pooled, params):
     r = pooled.get("/api/topics/pool", params=params)
     assert r.status_code == 422 and "detail" in r.json()
 
 
-def test_seed_is_optional_for_recent_and_radar(pooled):
+def test_seed_is_optional_for_recent_and_theme(pooled):
     assert pooled.get("/api/topics/pool", params={"tab": "recent"}).status_code == 200
-    assert pooled.get("/api/topics/pool", params={"tab": "radar"}).status_code == 200
+    assert pooled.get("/api/topics/pool", params={"tab": "theme"}).status_code == 200
+    assert pooled.get("/api/topics/pool", params={"tab": "theme", "theme": "sport"}).status_code == 200
 
 
 def test_cap_300_but_total_counts_everything(pooled, session, media):
@@ -160,16 +188,17 @@ def test_closed_pool_still_served_with_open_false(client, session, media):
 
 def test_no_approval_or_score_anywhere_in_the_response(pooled, session, media, logged):
     # Even with accounts having these topics in their une, nothing about it leaks.
-    t = make_topic(session, "T", media[:2], hours_ago=1, now=NOW)
+    t = make_topic(session, "T", media[:2], hours_ago=1, now=NOW, theme="societe")
     session.commit()
     session.add(Selection(account_id=logged.account_id, edition_date=datetime(2026, 11, 27).date(), topic_id=t.id))
     session.commit()
-    top = {"edition_date", "closes_at", "open", "total", "items"}
-    card = {"id", "title", "summary", "sources", "article_count", "source_count", "first_seen_at", "updated_at", "image_url"}
+    top = {"edition_date", "closes_at", "open", "total", "items", "themes"}
+    card = {"id", "title", "summary", "sources", "article_count", "source_count", "first_seen_at", "updated_at", "image_url", "theme"}
     source = {"name", "url", "title", "published_at"}
-    for tab in ("random", "recent", "radar"):
+    for tab in ("random", "recent", "theme"):
         body = pool(pooled, tab=tab).json()
         assert set(body) == top and body["items"]
+        assert all(set(t) == {"key", "label", "count"} for t in body["themes"])
         for item in body["items"]:
             assert set(item) == card
             assert all(set(src) == source for src in item["sources"])
@@ -190,13 +219,14 @@ def query_count(client, **params):
 
 
 def test_query_count_is_constant_whatever_the_number_of_topics(pooled, session, media):
-    make_topic(session, "T0", media[:2], hours_ago=1, now=NOW)
+    make_topic(session, "T0", media[:2], hours_ago=1, now=NOW, theme="sport")
     session.commit()
-    few = {tab: query_count(pooled, tab=tab) for tab in ("random", "recent", "radar")}
+    few = {tab: query_count(pooled, tab=tab) for tab in ("random", "recent", "theme")}
+    themes = ("politique", "sport", None, "culture")
     for i in range(1, 40):
-        make_topic(session, f"T{i}", media[: 2 + i % 3], hours_ago=1 + i / 10, now=NOW)
+        make_topic(session, f"T{i}", media[: 2 + i % 3], hours_ago=1 + i / 10, now=NOW, theme=themes[i % 4])
     session.commit()
-    many = {tab: query_count(pooled, tab=tab) for tab in ("random", "recent", "radar")}
+    many = {tab: query_count(pooled, tab=tab) for tab in ("random", "recent", "theme")}
     assert few == many
     assert max(many.values()) <= 6
 

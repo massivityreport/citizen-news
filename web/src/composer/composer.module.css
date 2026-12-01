@@ -29,6 +29,13 @@
 .tab { flex: 1 0 auto; min-height: 2.75rem; padding: .4rem .6rem; font-size: .88rem; background: transparent; border: 0; border-bottom: 4px solid transparent; margin-bottom: -2px; font-weight: 600; color: var(--c-text); white-space: nowrap; }
 .tab[aria-selected="true"] { border-bottom-color: var(--c-accent); font-weight: 800; }
 
+/* « Par thème » : une rangée de puces (thèmes non vides du bassin) au-dessus du carrousel */
+.chips { display: flex; gap: .4rem; overflow-x: auto; scrollbar-width: none; padding: .6rem 0 .5rem; }
+.chip { flex: 0 0 auto; min-height: 2.5rem; padding: .3rem .8rem; border-radius: 999px; border: 2px solid var(--c-border); background: var(--c-surface); color: var(--c-text); font-size: .85rem; font-weight: 600; white-space: nowrap; }
+.chip[aria-pressed="true"] { background: var(--c-primary); border-color: var(--c-primary); color: var(--c-on-primary); font-weight: 800; }
+.chipCount { margin-left: .35rem; font-weight: 400; }
+.themeTag { font-weight: 700; color: var(--c-text); }
+
 /* Carrousel et carte */
 .carousel { position: relative; outline-offset: 3px; border-radius: var(--radius); overscroll-behavior: contain; }
 .swipeSurface { transition: transform .15s; }

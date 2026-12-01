@@ -34,6 +34,7 @@ export function Carousel({
   total,
   actions,
   disabled,
+  themeLabel,
 }: {
   topic: TopicCard;
   inUne: boolean;
@@ -42,6 +43,8 @@ export function Carousel({
   actions: CarouselActions;
   /** Lecture seule (clôture) : plus de geste d'ajout ni de retrait. */
   disabled?: boolean;
+  /** Libellé du thème du sujet, s'il est classé. */
+  themeLabel?: string;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollable, setScrollable] = useState(false);
@@ -99,7 +102,7 @@ export function Carousel({
       {...handlers}
     >
       <div className={styles.swipeSurface} style={style}>
-        <TopicCardView topic={topic} inUne={inUne} position={position} total={total} scrollRef={scrollRef} />
+        <TopicCardView topic={topic} inUne={inUne} position={position} total={total} themeLabel={themeLabel} scrollRef={scrollRef} />
       </div>
       {drag && (
         <p className={styles.hint} aria-hidden="true" data-armed={drag.armed ? "true" : undefined}>
