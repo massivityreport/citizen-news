@@ -1,6 +1,6 @@
 # Déploiement en production (Scaleway)
 
-Une VM **DEV1-S** (Paris) fait tourner la pile `docker compose` : PostgreSQL, API, worker, front (nginx) et **Caddy** (HTTPS automatique). Les images sont construites par GitHub Actions et poussées dans le **Container Registry** Scaleway ; les secrets sont dans **Secret Manager** ; les e-mails partent par **Transactional Email** ; la base est sauvegardée chaque nuit dans **Object Storage**.
+Une VM **DEV1-S** (Amsterdam, `nl-ams-1`) fait tourner la pile `docker compose` : PostgreSQL, API, worker, front (nginx) et **Caddy** (HTTPS automatique). Les images sont construites par GitHub Actions et poussées dans le **Container Registry** Scaleway ; les secrets sont dans **Secret Manager** ; les e-mails partent par **Transactional Email** ; la base est sauvegardée chaque nuit dans **Object Storage**.
 
 ```
 GitHub (push main) ─▶ Actions : tests ─▶ images api/web ─▶ Container Registry
@@ -19,19 +19,19 @@ Fichiers : [`deploy/`](../deploy) (`compose.yml`, `Caddyfile`, `deploy.sh`, `bac
 
 ## 1. Projet et ressources Scaleway
 
-Tout dans la région **Paris (fr-par)**, dans un projet dédié (ex. `citizen-news`). Notez son **ID de projet**.
+Tout dans la région **Paris (fr-par)** sauf la VM, à **Amsterdam (nl-ams-1)** : un compte récent a un quota de 0 VM dans les zones de Paris (`cp_servers_type_*`, vérifiable via l'API IAM `quota`). Le registry, le secret et le bucket restent à Paris ; les sauvegardes sont ainsi dans un autre datacenter que la VM. Notez l'**ID du projet**.
 
 1. **Container Registry** : créer un namespace **privé**, ex. `citizen-news`. Adresse : `rg.fr-par.scw.cloud/citizen-news`.
 2. **Object Storage** : créer un bucket **privé**, ex. `citizen-news-backups`. Ajouter une **règle de cycle de vie** : expiration des objets après 30 jours.
-3. **Transactional Email** : ajouter le domaine d'envoi, publier les enregistrements DNS demandés (SPF, DKIM, et un DMARC), attendre la vérification. Plan Essential.
+3. **Transactional Email** : souscrire l'offre **Essential** (`scw tem offer-subscriptions update name=essential`), ajouter le domaine d'envoi, publier les enregistrements DNS demandés (SPF, DKIM, MX, DMARC), puis `scw tem domain check` jusqu'au statut `checked`.
 
 ## 2. Applications IAM (une clé API par usage)
 
 | Application | Permissions (sur le projet) | Où va la clé |
 |---|---|---|
 | `citizen-news-ci` | `ContainerRegistryFullAccess` | GitHub, secret `SCW_CI_SECRET_KEY` |
-| `citizen-news-vm` | `SecretManagerSecretAccess`, `ContainerRegistryReadOnly`, `ObjectStorageFullAccess` | VM, `/opt/citizen-news/host.env` |
-| `citizen-news-smtp` | `TransactionalEmailFullAccess` | Secret Manager, `SMTP_PASSWORD` |
+| `citizen-news-vm` | `SecretManagerSecretAccess`, `ContainerRegistryReadOnly`, `ObjectStorageBucketsRead`, `ObjectStorageObjectsRead`, `ObjectStorageObjectsWrite` (pas de suppression : c'est la règle de cycle de vie qui purge) | VM, `/opt/citizen-news/host.env` |
+| `citizen-news-smtp` | `TransactionalEmailEmailSmtpCreate` | Secret Manager, `SMTP_PASSWORD` |
 
 Pour chaque application : créer la clé API (projet par défaut = `citizen-news`), noter la clé d'accès et la clé secrète (affichée une seule fois).
 
@@ -58,8 +58,9 @@ Secret Manager > créer le secret **`citizen-news-prod`** (type clé/valeur ou o
 
 ## 4. La VM
 
-1. Instances > créer : **DEV1-S**, zone `fr-par-1`, image **Ubuntu 24.04**, IPv4 flexible, votre clé SSH.
-2. Groupe de sécurité : entrant refusé par défaut, autoriser TCP 22 (idéalement depuis votre IP), TCP 80, TCP 443, UDP 443.
+1. Instances > créer : **DEV1-S**, zone `nl-ams-1`, image **Ubuntu 24.04**, IPv4 flexible, **volume racine SSD local 20 Go** (inclus dans le prix ; sinon la CLI crée un volume block de 10 Go facturé à part) :
+   `scw instance server create zone=nl-ams-1 type=DEV1-S image=ubuntu_noble name=citizen-news ip=new root-volume=l:20G security-group-id=<id>`
+2. Groupe de sécurité (dans la zone de la VM) : entrant refusé par défaut, autoriser TCP 22 (ouvert à tous : la CI se connecte depuis les IP changeantes de GitHub ; authentification par clé seulement), TCP 80, TCP 443, UDP 443. Scaleway y bloque d'office la sortie SMTP 25/465/587 : d'où le port 2587 de Transactional Email.
 3. DNS : enregistrement `A` du domaine vers l'IPv4 de la VM (avant le premier déploiement : Caddy demande le certificat au démarrage).
 4. Sur la VM, en root :
 
@@ -104,6 +105,17 @@ Le workflow : sur chaque PR, les tests de l'API ; sur `main`, tests puis images 
 3. Premier ingest sans attendre 15 min : `docker compose exec worker python -m app.cli refresh`.
 4. Ouvrir `https://<domaine>`, se connecter par lien magique (vérifie Transactional Email), puis `/admin`.
 5. Tester la sauvegarde **et** la restauration une fois : `./backup.sh`, puis `./restore.sh` (liste) et `./restore.sh latest`.
+
+## Environnement actuel
+
+| Élément | Valeur |
+|---|---|
+| URL | https://citizen.massivityreport.com (DNS chez Gandi : `A`, SPF, MX, DKIM, DMARC sous `citizen`) |
+| VM | `citizen-news`, DEV1-S, `nl-ams-1`, IP 51.15.59.254 |
+| Registry | `rg.fr-par.scw.cloud/citizen-news` |
+| Secret | `citizen-news-prod` (fr-par) |
+| Sauvegardes | bucket `massivity-citizen-news-backups` (fr-par), expiration 30 jours |
+| Mail | Transactional Email, domaine `citizen.massivityreport.com`, offre Essential |
 
 ## Exploitation
 
