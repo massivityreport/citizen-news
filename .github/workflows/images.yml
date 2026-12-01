@@ -1,0 +1,79 @@
+# Tests de l'API, puis images api et web poussées dans le Container Registry Scaleway, puis déploiement sur la VM.
+# Réglages GitHub (Settings > Secrets and variables > Actions), détail dans docs/deploiement.md :
+#   variables : SCW_REGISTRY (rg.fr-par.scw.cloud/<namespace>), DEPLOY_HOST, DEPLOY_USER
+#   secrets   : SCW_CI_SECRET_KEY (application IAM « citizen-news-ci »), DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS
+# Sans SCW_REGISTRY, seuls les tests tournent ; sans DEPLOY_HOST, pas de déploiement.
+name: Tests, images, déploiement
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests de l'API
+        run: scripts/test-api.sh
+
+  images:
+    needs: test
+    if: github.event_name != 'pull_request' && vars.SCW_REGISTRY != ''
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - name: api
+            context: api
+            target: api
+          - name: web
+            context: web
+            target: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: rg.fr-par.scw.cloud   # hôte du registry (région fr-par) ; SCW_REGISTRY ajoute le namespace
+          username: nologin
+          password: ${{ secrets.SCW_CI_SECRET_KEY }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ vars.SCW_REGISTRY }}/citizen-news-${{ matrix.name }}:${{ github.sha }}
+            ${{ vars.SCW_REGISTRY }}/citizen-news-${{ matrix.name }}:latest
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  deploy:
+    needs: images
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-24.04
+    concurrency: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clé SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Copie des fichiers et déploiement
+        env:
+          TARGET: ${{ vars.DEPLOY_USER }}@${{ vars.DEPLOY_HOST }}
+        run: |
+          scp -p -i ~/.ssh/id_deploy deploy/compose.yml deploy/Caddyfile deploy/deploy.sh deploy/backup.sh deploy/restore.sh \
+            "$TARGET:/opt/citizen-news/"
+          ssh -i ~/.ssh/id_deploy "$TARGET" "/opt/citizen-news/deploy.sh ${{ github.sha }}"

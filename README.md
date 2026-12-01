@@ -68,7 +68,7 @@ python3 scripts/smoke.py                         # vérification de bout en bout
 - Le service `web` dépend de `web/` (pile front) : voir l'ordre de merge ci-dessus.
 - Le build du front exécute `npm ci` : accès au registre npm requis ; l'image est `node:24-alpine` puis `nginx:1.27-alpine`.
 - Le front n'a pas de healthcheck : `depends_on` ne l'attend pas, il attend `api`.
-- Pas de HTTPS : en production, placez un proxy TLS devant, passez `COOKIE_SECURE=true`, `MAIL_BACKEND=smtp`, retirez `DEMO_SEED`, et faites journaliser `$uri` (pas la query string) par ce proxy : le jeton du lien magique est dans l'URL.
+- Pas de HTTPS dans ce compose de développement. Production : voir [docs/deploiement.md](docs/deploiement.md) (Scaleway, Caddy). Ailleurs, placez un proxy TLS devant, passez `COOKIE_SECURE=true`, `MAIL_BACKEND=smtp`, retirez `DEMO_SEED`, et faites journaliser `$uri` (pas la query string) par ce proxy : le jeton du lien magique est dans l'URL.
 - Les compteurs de limites de débit sont en mémoire, par processus API.
 - `GET /api/me` répond `401` à un visiteur anonyme : le navigateur affiche cette ligne dans sa console à chaque chargement du front (comportement du contrat, sans effet).
 
