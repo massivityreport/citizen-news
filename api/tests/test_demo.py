@@ -61,8 +61,9 @@ def test_demo_pool_has_varied_coverage_images_and_recent_articles(session):
     pool = eligible_pool(session, NOW)
     assert len(pool) == session.scalar(select(func.count()).select_from(Topic))  # every demo topic is eligible
     sources = {e.source_count for e in pool}
-    assert min(sources) >= 2 and {2, 3} <= sources and max(sources) > get_settings().radar_max_sources
-    assert len([e for e in pool if e.source_count <= get_settings().radar_max_sources]) >= 3  # "Sous les radars"
+    assert min(sources) >= 2 and {2, 3} <= sources and max(sources) >= 4
+    themes = [e.theme for e in pool]
+    assert themes.count(None) == 1 and len({t for t in themes if t}) >= 6  # "Par thème": several non-empty themes
     images = list(session.scalars(select(Article.image_url).where(Article.image_url.is_not(None))))
     assert images and all(i.startswith("https://") for i in images)
     oldest = session.scalar(select(func.min(Article.published_at)))

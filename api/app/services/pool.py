@@ -19,10 +19,11 @@ from sqlalchemy.orm import Session
 from app.models.entities import Article, Topic
 from config.clustering import load_clustering_params
 from config.settings import get_settings
+from config.themes import get_themes
 
 POOL_CAP = 300
 FUTURE_TOLERANCE = timedelta(hours=1)
-Tab = Literal["random", "recent", "radar"]
+Tab = Literal["random", "recent", "theme"]
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,7 @@ class PoolEntry:
     updated_at: datetime
     article_count: int
     source_count: int
+    theme: str | None = None  # key of config/themes.yaml, None while not classified
 
 
 def eligible_pool(session: Session, now: datetime | None = None, topic_ids: list[int] | None = None) -> list[PoolEntry]:
@@ -39,7 +41,7 @@ def eligible_pool(session: Session, now: datetime | None = None, topic_ids: list
     cutoff = now - timedelta(hours=get_settings().pool_window_hours)
     day = func.coalesce(Article.published_at, Article.fetched_at)
     query = (
-        select(Topic.id, Topic.updated_at, func.count(Article.id), func.count(func.distinct(Article.source_id)))
+        select(Topic.id, Topic.updated_at, func.count(Article.id), func.count(func.distinct(Article.source_id)), Topic.theme)
         .join(Article, Article.topic_id == Topic.id)
         .group_by(Topic.id)
         .having(
@@ -57,10 +59,21 @@ def random_key(seed: str, topic_id: int) -> str:
     return hashlib.sha256(f"{seed}:{topic_id}".encode()).hexdigest()
 
 
-def tab_entries(entries: list[PoolEntry], tab: Tab, seed: str | None) -> list[PoolEntry]:
-    """Entries of the tab, in display order (not capped)."""
+def tab_entries(entries: list[PoolEntry], tab: Tab, seed: str | None, theme: str | None = None) -> list[PoolEntry]:
+    """Entries of the tab, in display order (not capped). "theme": classified topics only (with a known theme
+    key), restricted to `theme` when given, most recent first like "recent"."""
     if tab == "random":
         return sorted(entries, key=lambda e: random_key(seed or "", e.topic_id))
-    if tab == "radar":
-        entries = [e for e in entries if e.source_count <= get_settings().radar_max_sources]
+    if tab == "theme":
+        known = set(get_themes().keys)
+        entries = [e for e in entries if e.theme in known and (theme is None or e.theme == theme)]
     return sorted(entries, key=lambda e: (e.updated_at, e.topic_id), reverse=True)
+
+
+def theme_counts(entries: list[PoolEntry]) -> list[tuple[str, int]]:
+    """(theme key, number of topics) for the themes present in `entries`, in the order of config/themes.yaml."""
+    counts: dict[str, int] = {}
+    for e in entries:
+        if e.theme is not None:
+            counts[e.theme] = counts.get(e.theme, 0) + 1
+    return [(key, counts[key]) for key in get_themes().keys if counts.get(key)]

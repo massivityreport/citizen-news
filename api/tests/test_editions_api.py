@@ -165,7 +165,7 @@ def test_no_counter_reachable_by_a_citizen_before_the_publication(session, logge
     logged.app.dependency_overrides[clock] = lambda: BEFORE
     ids = [t.id for t in day_une]
     visited = []
-    for tab in ("random", "recent", "radar"):
+    for tab in ("random", "recent", "theme"):
         visited.append(("GET", f"/api/topics/pool?tab={tab}&seed=graine-0001"))
     visited += [(m, p) for m, p, _ in _citizen_calls(logged.app, ids)]
     for method, path, kw in _citizen_calls(logged.app, ids):

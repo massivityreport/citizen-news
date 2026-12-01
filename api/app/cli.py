@@ -1,4 +1,4 @@
-"""Command line: python -m app.cli {ingest,cluster,refresh,close-edition,run,seed-demo,ai-unes}."""
+"""Command line: python -m app.cli {ingest,cluster,refresh,close-edition,run,seed-demo,ai-unes,classify-themes}."""
 
 import argparse
 import logging
@@ -19,11 +19,13 @@ from app.services.demo import seed_demo
 from app.services.edition_calendar import edition_state, target_edition
 from app.services.edition_close import close_due_edition
 from app.services.ingest import ingest
+from app.services.themes import THEME_BATCH, classify_themes
 
 log = logging.getLogger("app.cli")
 DEFAULT_INTERVAL_MINUTES = 15
 CLOSE_TICK_SECONDS = 60
 AI_TICK_SECONDS = 300
+THEMES_TICK_SECONDS = 300
 
 
 def run_ingest() -> int:
@@ -99,6 +101,19 @@ def run_ai_unes(force: bool = False, now: datetime | None = None) -> int:
     return 1 if report.failed else 0
 
 
+def run_themes(limit: int = THEME_BATCH, force: bool = False, now: datetime | None = None) -> int:
+    """Classify the unclassified topics of the pool (see services/themes.py)."""
+    now = now or datetime.now(UTC)
+    with Session(get_engine()) as session:
+        report = classify_themes(session, now, limit=limit, force=force)
+    if report.classified or report.failed:
+        log.info(
+            "thèmes : %d sujets classés, %d échecs%s",
+            len(report.classified), len(report.failed), " (arrêt : erreurs répétées du modèle)" if report.stopped else "",
+        )
+    return 1 if report.failed else 0
+
+
 def run_refresh() -> int:
     # Both steps always run; the exit code is the first non-zero one (no failure is masked).
     ingested = run_ingest()
@@ -142,10 +157,25 @@ def run_ai_loop(stop: threading.Event, interval_seconds: float = AI_TICK_SECONDS
     return 0
 
 
+def run_themes_loop(stop: threading.Event, interval_seconds: float = THEMES_TICK_SECONDS) -> int:
+    """Themes tick (THEMES_ENABLED): its own thread, so model calls never delay the closing or the ingestion.
+    Topics clustered by the ingestion are classified at the next tick."""
+    log.info("thèmes : actifs (modèle %s)", get_settings().ai_model)
+    while not stop.is_set():
+        try:
+            run_themes()
+        except Exception:
+            log.exception("échec du classement par thème")
+        stop.wait(interval_seconds)
+    return 0
+
+
 def run_worker(interval_minutes: float, stop: threading.Event) -> int:
     threads = [threading.Thread(target=run_close_loop, args=(stop,), name="close-tick", daemon=True)]
     if get_settings().ai_users_enabled:
         threads.append(threading.Thread(target=run_ai_loop, args=(stop,), name="ai-tick", daemon=True))
+    if get_settings().themes_enabled:
+        threads.append(threading.Thread(target=run_themes_loop, args=(stop,), name="themes-tick", daemon=True))
     for thread in threads:
         thread.start()
     try:
@@ -183,7 +213,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     ai = sub.add_parser("ai-unes", help="compose la une des utilisateurs IA qui n'en ont pas encore (AI_MODEL)")
     ai.add_argument("--force", action="store_true", help="sans attendre AI_UNE_LEAD_MINUTES avant la clôture")
-    run = sub.add_parser("run", help="refresh en boucle + clôture de l'édition chaque minute (+ utilisateurs IA si AI_USERS_ENABLED)")
+    themes = sub.add_parser(
+        "classify-themes", help="classe par thème les sujets du bassin qui n'en ont pas (AI_MODEL), sans délai ni limite d'essais"
+    )
+    themes.add_argument("--limit", type=int, default=THEME_BATCH, help=f"sujets au plus (défaut {THEME_BATCH})")
+    run = sub.add_parser(
+        "run", help="refresh en boucle + clôture de l'édition chaque minute (+ utilisateurs IA si AI_USERS_ENABLED, + thèmes si THEMES_ENABLED)"
+    )
     run.add_argument(
         "--interval-minutes",
         type=float,
@@ -217,6 +253,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_close(args.dry_run, now)
     if args.command == "ai-unes":
         return run_ai_unes(args.force)
+    if args.command == "classify-themes":
+        if args.limit <= 0:
+            parser.error("--limit doit être positif")
+        return run_themes(args.limit, force=True)
     if args.command == "seed-demo":
         return run_seed_demo(args.seed, args.reset)
     return {"ingest": run_ingest, "cluster": run_cluster, "refresh": run_refresh}[args.command]()

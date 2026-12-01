@@ -1,0 +1,29 @@
+# Thèmes des sujets (onglet « Par thème »). Un sujet reçoit au plus un thème, attribué par le modèle des
+# utilisateurs IA (AI_MODEL, voir app/services/themes.py) quand THEMES_ENABLED=true.
+# key : identifiant stable (stocké en base, utilisé dans l'API : ne jamais renommer) ; label : affiché ;
+# hint : aide au modèle pour trancher (ce qui entre dans le thème). L'ordre est celui de l'affichage.
+themes:
+  - key: politique
+    label: Politique
+    hint: vie politique française, gouvernement, Parlement, partis, élections, institutions
+  - key: international
+    label: International
+    hint: relations internationales, conflits, politique intérieure des autres pays, Union européenne
+  - key: economie
+    label: Économie
+    hint: entreprises, emploi, budget de l'État, impôts, prix, marchés de l'énergie, filières agricoles, finance
+  - key: societe
+    label: Société
+    hint: faits divers, justice, police, éducation, santé, logement, transports, social, religion, médias
+  - key: environnement
+    label: Environnement
+    hint: climat, météo extrême, catastrophes naturelles, biodiversité, pollution, transition énergétique
+  - key: sciences
+    label: Sciences et tech
+    hint: recherche, espace, découvertes médicales, numérique, intelligence artificielle, cybersécurité
+  - key: culture
+    label: Culture
+    hint: cinéma, musique, livres, arts, patrimoine, spectacles, personnalités du monde culturel
+  - key: sport
+    label: Sport
+    hint: compétitions, clubs, athlètes, résultats sportifs

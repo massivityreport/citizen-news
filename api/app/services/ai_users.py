@@ -99,7 +99,9 @@ def sync_accounts(session: Session) -> dict[str, int]:
 # --- The model ---
 
 
-def litellm_completer() -> Completer:
+def litellm_completer(**options) -> Completer:
+    """The configured model (AI_MODEL, AI_API_BASE, AI_TIMEOUT_SECONDS). `options`: extra completion parameters
+    (e.g. temperature), dropped by LiteLLM when the provider does not support them. Also used by services/themes.py."""
     settings = get_settings()
 
     def complete(messages: Messages) -> str:
@@ -111,6 +113,7 @@ def litellm_completer() -> Completer:
             api_base=settings.ai_api_base or None,
             timeout=settings.ai_timeout_seconds,
             drop_params=True,
+            **options,
         )
         return response.choices[0].message.content or ""
 

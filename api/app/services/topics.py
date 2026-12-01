@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.models.entities import Article, MediaSource, Topic
 from app.schemas import SourceOut, TopicCard
 from config.clustering import ClusteringParams
+from config.themes import get_themes
 
 
 def eligible_topics(params: ClusteringParams, now: datetime | None = None):
@@ -50,6 +51,7 @@ def build_cards(session: Session, topics: list[Topic]) -> list[TopicCard]:
         key = (topic_id, name)
         if key not in latest or (day, url) > (latest[key][0], latest[key][1]):
             latest[key] = (day, url, title, published_at)
+    themes = set(get_themes().keys)
     by_topic: dict[int, list[SourceOut]] = {t.id: [] for t in topics}
     for (topic_id, name), (day, url, title, published_at) in sorted(
         latest.items(), key=lambda kv: (kv[1][0], kv[0][1]), reverse=True
@@ -66,6 +68,7 @@ def build_cards(session: Session, topics: list[Topic]) -> list[TopicCard]:
             first_seen_at=t.first_seen_at,
             updated_at=t.updated_at,
             image_url=images[t.id][1] if t.id in images else None,
+            theme=t.theme if t.theme in themes else None,  # a key removed from themes.yaml reads as unclassified
         )
         for t in topics
     ]
