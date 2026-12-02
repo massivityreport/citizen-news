@@ -48,6 +48,37 @@ export interface Une {
   closes_at: string;
   open: boolean;
   topic_ids: number[];
+  /** Dernier ajout encore dans la une (null : une vide). Les retraits ne la changent pas. */
+  last_added_at?: string | null;
+}
+
+/** Brouillon joint au lien de connexion alors que le compte a déjà une une pour cette édition : rien n'a été écrit. */
+export interface DraftConflict {
+  edition_date: string;
+  une_count: number;
+  une_last_added_at: string | null;
+  /** Sujets du brouillon au bassin et absents de la une. */
+  topic_ids: number[];
+}
+
+/** Sujet d'une une archivée : `rank` dans la une citoyenne publiée, null s'il n'y est pas entré. */
+export interface ArchivedTopic {
+  topic_id: number;
+  title: string;
+  rank: number | null;
+}
+
+export interface ArchivedUne {
+  edition_date: string;
+  /** false : édition close, publication en attente. */
+  published: boolean;
+  participants: number | null;
+  topics: ArchivedTopic[];
+}
+
+export interface ArchivedUnePage {
+  items: ArchivedUne[];
+  next_before: string | null;
 }
 
 export interface MergeResult {
@@ -102,7 +133,7 @@ export interface Me {
 
 export interface VerifyResult extends Me {
   /** Brouillon de une fusionné à la vérification (null : aucun, ou édition fermée). */
-  draft: { added: number; ignored: number } | null;
+  draft: { added: number; ignored: number; conflict?: DraftConflict | null } | null;
 }
 
 export interface AdminSource {

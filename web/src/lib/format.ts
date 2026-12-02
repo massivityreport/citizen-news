@@ -103,3 +103,70 @@ export function formatHour(iso: string): string {
   const m = d.getMinutes();
   return m === 0 ? `${d.getHours()} h` : `${d.getHours()} h ${String(m).padStart(2, "0")}`;
 }
+
+// --- Cycle des éditions : toujours à l'heure de Paris (celle de la clôture), jamais celle de l'appareil. ---
+
+const PARIS = "Europe/Paris";
+const weekdayFmt = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const parisDayFmt = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: PARIS });
+const parisPartsFmt = new Intl.DateTimeFormat("fr-FR", {
+  day: "numeric",
+  month: "long",
+  hour: "numeric",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: PARIS,
+});
+
+/** « 1er » pour le premier du mois, sinon le nombre. */
+const ordinalDay = (day: string) => (day === "1" ? "1er" : day);
+
+/** « mercredi 2 décembre » depuis une date d'édition AAAA-MM-JJ. Invalide : la chaîne telle quelle. */
+export function formatEditionDay(date: string): string {
+  if (!EDITION_DATE_RE.test(date)) return date;
+  const t = Date.parse(`${date}T00:00:00Z`);
+  if (Number.isNaN(t)) return date;
+  return weekdayFmt
+    .formatToParts(t)
+    .map((p) => (p.type === "day" ? ordinalDay(p.value) : p.value))
+    .join("");
+}
+
+/** « 1er décembre » depuis une date d'édition AAAA-MM-JJ (sans le jour de la semaine ni l'année). */
+export function formatEditionShort(date: string): string {
+  return formatEditionDay(date).replace(/^\p{L}+ /u, "");
+}
+
+/** Date AAAA-MM-JJ à Paris d'un instant ISO (vide si invalide). */
+export function parisDate(iso: string): string {
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? "" : parisDayFmt.format(t);
+}
+
+/** Lendemain d'une date AAAA-MM-JJ. */
+export function nextDay(date: string): string {
+  const t = Date.parse(`${date}T00:00:00Z`);
+  return Number.isNaN(t) ? "" : new Date(t + 86_400_000).toISOString().slice(0, 10);
+}
+
+function parisParts(iso: string) {
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return null;
+  const parts = parisPartsFmt.formatToParts(t);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return { day: get("day"), month: get("month"), hour: get("hour"), minute: get("minute") };
+}
+
+/** « 17 h », « 17 h 30 » : heure de Paris. */
+export function formatParisHour(iso: string): string {
+  const p = parisParts(iso);
+  if (!p) return "";
+  return p.minute === "00" ? `${Number(p.hour)} h` : `${Number(p.hour)} h ${p.minute}`;
+}
+
+/** « 1er décembre à 18 h 11 » : heure de Paris. */
+export function formatParisDateTime(iso: string): string {
+  const p = parisParts(iso);
+  if (!p) return "";
+  return `${ordinalDay(p.day)} ${p.month} à ${formatParisHour(iso)}`;
+}

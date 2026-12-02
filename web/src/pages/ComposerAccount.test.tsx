@@ -139,15 +139,15 @@ describe("Composer avec compte", () => {
 describe("Composer : fusion automatique du brouillon local", () => {
   const MERGE = "POST /api/me/une/merge";
 
-  it("à la connexion, fusionne seul (une fois, sans ce qui est déjà dans la une), le dit et vide le brouillon", async () => {
-    draftStore.set({ editionDate: "2026-11-27", ids: [1, 2, 3] });
-    const fn = mount({ une: une([1]), routes: { [MERGE]: () => res(200, { added: 1, ignored: 1, une: une([1, 2]) }) } });
+  it("une vide à la connexion : fusionne seul (une fois), le dit et vide le brouillon", async () => {
+    draftStore.set({ editionDate: "2026-11-27", ids: [2, 3] });
+    const fn = mount({ une: une([]), routes: { [MERGE]: () => res(200, { added: 1, ignored: 1, une: une([2]) }) } });
     await heading(1);
     expect(await screen.findByText(/1 sujet ajouté à votre une, 1 ignoré/)).toBeInTheDocument();
     expect(bodiesOf(fn, MERGE)).toEqual([{ topic_ids: [2, 3] }]);
     expect(draftStore.get().ids).toEqual([]);
-    expect(screen.getByRole("progressbar", { name: "2/10 sujets" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /fusion/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "1/10 sujets" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("tout est déjà dans la une : aucun appel, brouillon vidé", async () => {
@@ -397,5 +397,81 @@ describe("Revoir et valider", () => {
     await click("Revoir et valider");
     expect(screen.getByText(/lecture seule. La prochaine une repart vide/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Retirer/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("Brouillon contre une déjà enregistrée : le citoyen choisit", () => {
+  const MERGE = "POST /api/me/une/merge";
+  const PUT = "PUT /api/me/une";
+  const saved9 = une([1, 7, 8, 9, 10, 11, 12, 13, 14], { last_added_at: "2026-11-26T17:11:00Z" });
+  const dialog = () => screen.findByRole("dialog", { name: "Deux versions de votre une" });
+
+  it("aucun envoi automatique : la fenêtre propose les trois choix, avec la date de la une enregistrée", async () => {
+    draftStore.set({ editionDate: "2026-11-27", ids: [1, 2, 3] });
+    const fn = mount({ une: saved9 });
+    const d = await dialog();
+    expect(within(d).getByText(/l’édition du vendredi 27 novembre/)).toBeInTheDocument();
+    expect(within(d).getByRole("button", { name: "Garder ma une enregistrée (9 sujets, composée le 26 novembre à 18 h 11)" })).toBeInTheDocument();
+    expect(within(d).getByRole("button", { name: "La remplacer par ce brouillon (3 sujets)" })).toBeInTheDocument();
+    expect(within(d).getByRole("button", { name: "Fusionner (ajouter ce qui tient : 1 sujet)" })).toBeInTheDocument();
+    expect(bodiesOf(fn, MERGE)).toEqual([]);
+    expect(bodiesOf(fn, PUT)).toEqual([]);
+    expect(draftStore.get().ids).toEqual([1, 2, 3]);
+  });
+
+  it("une pleine : pas de choix « Fusionner »", async () => {
+    draftStore.set({ editionDate: "2026-11-27", ids: [2] });
+    mount({ une: une([1, 7, 8, 9, 10, 11, 12, 13, 14, 15]) });
+    const d = await dialog();
+    expect(within(d).queryByRole("button", { name: /Fusionner/ })).not.toBeInTheDocument();
+  });
+
+  it("« Garder ma une enregistrée » supprime le brouillon sans rien envoyer", async () => {
+    draftStore.set({ editionDate: "2026-11-27", ids: [2, 3] });
+    const fn = mount({ une: saved9 });
+    await userEvent.click(within(await dialog()).getByRole("button", { name: /Garder ma une enregistrée/ }));
+    expect(draftStore.get().ids).toEqual([]);
+    expect(await screen.findAllByText(/votre une enregistrée est conservée/)).not.toHaveLength(0);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(bodiesOf(fn, MERGE)).toEqual([]);
+    expect(bodiesOf(fn, PUT)).toEqual([]);
+  });
+
+  it("« La remplacer » envoie PUT /api/me/une avec le brouillon, puis le vide", async () => {
+    draftStore.set({ editionDate: "2026-11-27", ids: [2, 3] });
+    const fn = mount({ une: saved9, routes: { [PUT]: () => res(200, une([2, 3])) } });
+    await userEvent.click(within(await dialog()).getByRole("button", { name: /La remplacer par ce brouillon/ }));
+    await waitFor(() => expect(draftStore.get().ids).toEqual([]));
+    expect(bodiesOf(fn, PUT)).toEqual([{ topic_ids: [2, 3] }]);
+    expect(screen.getByRole("progressbar", { name: "2/10 sujets" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("remplacement en échec : le brouillon reste, la fenêtre aussi", async () => {
+    draftStore.set({ editionDate: "2026-11-27", ids: [2] });
+    mount({ une: saved9, routes: { [PUT]: () => res(500, { detail: "Panne." }) } });
+    await userEvent.click(within(await dialog()).getByRole("button", { name: /La remplacer/ }));
+    expect(await screen.findAllByText("Panne.")).not.toHaveLength(0);
+    expect(draftStore.get().ids).toEqual([2]);
+    expect(screen.getByRole("dialog", { name: "Deux versions de votre une" })).toBeInTheDocument();
+  });
+
+  it("« Fusionner » envoie seulement les sujets nouveaux", async () => {
+    draftStore.set({ editionDate: "2026-11-27", ids: [1, 2] });
+    const fn = mount({ une: saved9, routes: { [MERGE]: () => res(200, { added: 1, ignored: 0, une: une([1, 7, 8, 9, 10, 11, 12, 13, 14, 2]) }) } });
+    await userEvent.click(within(await dialog()).getByRole("button", { name: /Fusionner/ }));
+    await waitFor(() => expect(draftStore.get().ids).toEqual([]));
+    expect(bodiesOf(fn, MERGE)).toEqual([{ topic_ids: [2] }]);
+  });
+
+  it("Échap reporte la décision : rien ne change, un rappel permet d'y revenir", async () => {
+    draftStore.set({ editionDate: "2026-11-27", ids: [2] });
+    mount({ une: saved9 });
+    await dialog();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(draftStore.get().ids).toEqual([2]);
+    await userEvent.click(screen.getByRole("button", { name: "Choisir" }));
+    expect(await dialog()).toBeInTheDocument();
   });
 });

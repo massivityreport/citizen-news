@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
-import { usePool } from "../api/hooks";
+import { useCurrentEdition, usePool } from "../api/hooks";
 import type { PoolTab, TopicCard } from "../api/types";
 import { usePageTitle } from "../components/usePageTitle";
 import { ActionBar, Carousel, type CarouselActions } from "../composer/Carousel";
 import { ExploreTabs, PANEL_ID, TABS, tabId } from "../composer/ExploreTabs";
 import { Gauge } from "../composer/Gauge";
+import { DraftDialog } from "../composer/DraftDialog";
 import { FullDialog } from "../composer/FullDialog";
 import { Preview } from "../composer/Preview";
 import { ReviewPanel } from "../composer/ReviewPanel";
@@ -13,7 +14,8 @@ import { useComposition, type Result } from "../composer/useComposition";
 import styles from "../composer/composer.module.css";
 import { getSeed, getSeen, markSeen, orderRandom, subscribeSeen } from "../lib/browse";
 import { MAX_PLACES } from "../lib/draft";
-import { formatHour } from "../lib/format";
+import { editionPath } from "../components/EditionView";
+import { formatEditionDay, formatEditionShort, formatParisHour, nextDay, parisDate } from "../lib/format";
 
 type Positions = Record<PoolTab, { id: number; index: number } | null>;
 type Notice = { kind: "error"; text: string } | { kind: "merge"; text: string } | null;
@@ -39,6 +41,9 @@ export default function ComposerPage() {
   // Sujet qu'on voulait ajouter à une une pleine : la fenêtre « Votre une est pleine » est ouverte pour lui.
   const [full, setFull] = useState<TopicCard | null>(null);
   const [fullBusy, setFullBusy] = useState(false);
+  // Fenêtre « Deux versions de votre une » reportée (Échap) : le brouillon reste, un rappel permet d'y revenir.
+  const [draftLater, setDraftLater] = useState(false);
+  const current = useCurrentEdition();
 
   // « Au hasard » est toujours chargé : il sert de référence pour les titres de l'aperçu.
   const random = usePool("random", seed);
@@ -201,7 +206,27 @@ export default function ComposerPage() {
       setNotice({ kind: "error", text: r.message ?? "La fusion a échoué. Réessayez." });
   }
 
-  const showDraftOffer = comp.mode === "server" && comp.ready && !comp.closed && comp.mergeFailed && comp.pendingDraft.length > 0;
+  const showDraftOffer =
+    comp.mode === "server" && comp.ready && !comp.closed && comp.mergeFailed && comp.pendingDraft.length > 0 && !comp.draftConflict;
+
+  async function replaceWithDraft() {
+    const r = await comp.replaceWithDraft();
+    if (r.outcome === "added") setStatus("Votre une a été remplacée par votre brouillon.");
+    else if (r.outcome === "closed") setStatus("La clôture est passée : votre une n’a pas été remplacée.");
+    else if (r.outcome === "error" || r.outcome === "unauthorized")
+      setNotice({ kind: "error", text: r.message ?? "Le remplacement a échoué. Réessayez." });
+  }
+
+  // Après la publication du jour (date de Paris donnée par le serveur), on compose déjà l'édition du lendemain : on le dit.
+  const published = current.data?.edition ?? null;
+  const transition =
+    published &&
+    comp.editionDate &&
+    nextDay(published.date) === comp.editionDate &&
+    current.data &&
+    parisDate(current.data.server_time) === published.date
+      ? published.date
+      : null;
 
   if (view === "review") {
     return (
@@ -268,15 +293,22 @@ export default function ComposerPage() {
         <h1 ref={h1} tabIndex={-1}>
           Composer ma une
         </h1>
-        <p className={styles.closes}>
-          {closes ? (
+        <p className={styles.edition}>
+          {closes && comp.editionDate ? (
             <>
-              Prochaine une à <time dateTime={closes}>{formatHour(closes)}</time>
+              Votre une pour l’édition du <strong>{formatEditionDay(comp.editionDate)}</strong> — clôture à{" "}
+              <time dateTime={closes}>{formatParisHour(closes)}</time>
             </>
           ) : (
-            "Prochaine une : heure en cours de chargement"
+            "Édition en cours de chargement"
           )}
         </p>
+        {transition && comp.editionDate && (
+          <p className={styles.transition}>
+            La une du <Link to={editionPath(transition)}>{formatEditionShort(transition)}</Link> est publiée — vous composez
+            maintenant celle de demain, {formatEditionDay(comp.editionDate)}.
+          </p>
+        )}
         <div className={styles.gaugeRow}>
           <Gauge count={comp.ids.length} />
           <span className={styles.pill} data-saved={comp.saved && comp.ready ? "true" : "false"}>
@@ -307,6 +339,17 @@ export default function ComposerPage() {
         <p className={styles.notice} role="status">
           {comp.mergeNote}
         </p>
+      )}
+      {comp.draftConflict && draftLater && (
+        <div className={styles.notice} role="group" aria-label="Brouillon de cet appareil">
+          <p className={styles.noticeText}>
+            Un brouillon de cet appareil ({comp.draftConflict.draftCount} sujet{comp.draftConflict.draftCount > 1 ? "s" : ""}) attend
+            votre décision : votre une enregistrée n’a pas changé.
+          </p>
+          <button type="button" className={styles.btn} onClick={() => setDraftLater(false)}>
+            Choisir
+          </button>
+        </div>
       )}
       {showDraftOffer && (
         <div className={styles.notice} role="group" aria-label="Brouillon de cet appareil">
@@ -383,6 +426,26 @@ export default function ComposerPage() {
           inUne={inUneSet.has(topic.id)}
           readOnly={readOnly}
           addLabel={addLabel}
+        />
+      )}
+      {comp.draftConflict && !draftLater && (
+        <DraftDialog
+          editionDate={comp.editionDate}
+          uneCount={comp.draftConflict.uneCount}
+          lastAddedAt={comp.draftConflict.lastAddedAt}
+          draftCount={comp.draftConflict.draftCount}
+          mergeable={comp.draftConflict.mergeable}
+          busy={comp.mergeBusy}
+          onKeep={() => {
+            comp.keepSavedUne();
+            setStatus("Brouillon supprimé : votre une enregistrée est conservée.");
+          }}
+          onReplace={() => void replaceWithDraft()}
+          onMerge={() => void mergeDraft()}
+          onLater={() => {
+            setDraftLater(true);
+            setStatus("Décision reportée : le brouillon reste sur cet appareil, votre une n’a pas changé.");
+          }}
         />
       )}
       {full && (

@@ -88,7 +88,19 @@ export default function HowItWorksPage() {
             </>
           )}
         </p>
-        <p>Après la clôture, la composition s’ouvre pour l’édition suivante, avec une une vide.</p>
+        <p>
+          Après la clôture, la composition s’ouvre pour l’édition suivante, avec une une vide : une une composée après 17 h compte
+          donc pour la une du <strong>lendemain</strong>. La page « Composer » indique toujours l’édition visée et son heure de clôture.
+        </p>
+        <p>
+          Sans compte, votre une reste un <strong>brouillon</strong> sur votre appareil. À la connexion, il rejoint votre une s’il
+          n’y en a pas encore pour cette édition ; si vous en aviez déjà composé une, nous vous demandons laquelle garder (ou de les
+          fusionner) : rien n’est remplacé sans votre accord.
+        </p>
+        <p>
+          Connecté·e, vous retrouvez vos unes passées dans <strong>« Mes unes »</strong>, avec, pour chaque sujet, s’il est entré
+          dans la une citoyenne.
+        </p>
       </Section>
 
       <Section id="regroupement">

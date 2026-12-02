@@ -27,9 +27,12 @@
 .shareFeedback { font-weight: 600; overflow-wrap: anywhere; }
 
 .archives { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .5rem; }
-.archives li { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius); padding: .75rem 1rem; }
+.archives > li { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius); padding: .75rem 1rem; }
 .archives a { font-weight: 700; }
 .archives p { margin: .2rem 0 0; color: var(--c-muted); font-size: .9rem; }
+.myUneTitle { margin: 0; font-size: 1rem; }
+.myUneTopics { margin: .4rem 0 0; padding-left: 1.2rem; display: grid; gap: .15rem; font-size: .95rem; }
+.myUneRank { font-weight: 700; color: var(--c-primary); }
 
 .skeleton { min-height: 12rem; background: linear-gradient(90deg, #ece8dd 25%, #f5f2ea 50%, #ece8dd 75%); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; border: 1px solid var(--c-border); border-radius: var(--radius); }
 @keyframes shimmer { to { background-position: -200% 0; } }

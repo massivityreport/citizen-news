@@ -8,6 +8,7 @@ import type {
   AdminTopicDetail,
   AdminTopicRow,
   AiUsers,
+  ArchivedUnePage,
   CurrentEdition,
   Edition,
   EditionSummary,
@@ -118,6 +119,10 @@ export const api = {
   uneAdd: (id: number) => request<Une>(`/me/une/topics/${id}`, { method: "PUT" }),
 
   uneRemove: (id: number) => request<Une>(`/me/une/topics/${id}`, { method: "DELETE" }),
+
+  uneReplace: (topicIds: number[]) => request<Une>("/me/une", { method: "PUT", body: { topic_ids: topicIds } }),
+
+  myUnes: (limit = 20, before?: string) => request<ArchivedUnePage>(`/me/unes${query({ limit: String(limit), before: before ?? "" })}`),
 
   uneMerge: (topicIds: number[]) =>
     request<MergeResult>("/me/une/merge", { method: "POST", body: { topic_ids: topicIds } }),

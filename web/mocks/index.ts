@@ -51,7 +51,14 @@ export function installMocks() {
   const realFetch = window.fetch.bind(window);
   let session: string | null = null;
   let uneIds: number[] = [];
-  const uneBody = () => ({ edition_date: new Date().toISOString().slice(0, 10), closes_at: CLOSES(), open: true, topic_ids: uneIds });
+  let uneAddedAt: string | null = null;
+  const uneBody = () => ({
+    edition_date: new Date().toISOString().slice(0, 10),
+    closes_at: CLOSES(),
+    open: true,
+    topic_ids: uneIds,
+    last_added_at: uneIds.length ? uneAddedAt : null,
+  });
 
   async function handle(method: string, url: URL, body: Body): Promise<Response> {
     const path = url.pathname.replace(/^\/api/, "");
@@ -171,10 +178,31 @@ export function installMocks() {
         const before = uneIds.length;
         for (const id of body?.topic_ids ?? []) if (uneIds.length < 10 && !uneIds.includes(id) && id <= 14) uneIds.push(id);
         const added = uneIds.length - before;
+        if (added > 0) uneAddedAt = new Date().toISOString();
         return json(200, { added, ignored: (body?.topic_ids?.length ?? 0) - added, une: uneBody() });
       }
       case "GET /me":
         return session ? json(200, { email: session }) : json(401, { detail: "Non connecté." });
+      case "PUT /me/une": {
+        if (!session) return json(401, { detail: "Non connecté." });
+        uneIds = [...new Set<number>(body?.topic_ids ?? [])].slice(0, 10);
+        uneAddedAt = new Date().toISOString();
+        return json(200, uneBody());
+      }
+      case "GET /me/unes": {
+        // Mes unes passées : les sujets 1 à 3 de chaque édition fictive, le premier entré dans la une citoyenne.
+        if (!session) return json(401, { detail: "Non connecté." });
+        const items = editions.map((e) => ({
+          edition_date: e.date,
+          published: true,
+          participants: e.participants,
+          topics: [
+            { topic_id: e.topics[0].topic_id ?? 1, title: e.topics[0].title, rank: e.topics[0].rank },
+            { topic_id: 9001, title: "Un sujet resté hors de la une citoyenne", rank: null },
+          ],
+        }));
+        return json(200, { items, next_before: null });
+      }
       default: {
         const m = /^GET \/editions\/(\d{4}-\d{2}-\d{2})$/.exec(route);
         const t = /^(PUT|DELETE) \/me\/une\/topics\/(\d+)$/.exec(route);
@@ -185,6 +213,7 @@ export function installMocks() {
           else if (!uneIds.includes(id)) {
             if (uneIds.length >= 10) return json(409, { detail: "Votre une est complète" });
             uneIds.push(id);
+            uneAddedAt = new Date().toISOString();
           }
           return json(200, uneBody());
         }
