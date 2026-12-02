@@ -51,6 +51,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router, prefix="/api")
     app.include_router(topics.router, prefix="/api")
     app.include_router(une.router, prefix="/api")
+    app.include_router(une.archives_router, prefix="/api")
     app.include_router(feedback.router, prefix="/api")
     app.include_router(editions.router, prefix="/api")
     app.include_router(ai_users.router, prefix="/api")

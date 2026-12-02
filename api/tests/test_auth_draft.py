@@ -103,7 +103,7 @@ def test_draft_never_appears_in_the_link_the_mail_or_the_logs(api, mails, ids, c
 def test_verify_merges_the_draft_even_from_another_browser(api, mails, ids, session):
     browser, r = login(api, mails, {"topic_ids": [ids[2], ids[0], ids[12], 99999]})
     assert r.status_code == 200
-    assert r.json() == {"email": EMAIL, "draft": {"added": 2, "ignored": 2}}  # out of the pool + unknown
+    assert r.json() == {"email": EMAIL, "draft": {"added": 2, "ignored": 2, "conflict": None}}  # out of the pool + unknown
     assert browser.get(ME).json()["topic_ids"] == [ids[2], ids[0]]  # same une through the new session
     assert r.headers["cache-control"] == "no-store"
 
@@ -114,15 +114,44 @@ def test_verify_without_draft_answers_null_and_leaves_the_une_empty(api, mails, 
     assert browser.get(ME).json()["topic_ids"] == []
 
 
-def test_draft_never_overwrites_an_existing_une(api, mails, ids, session):
+def test_existing_une_and_new_topics_is_a_conflict_nothing_written(api, mails, ids, session):
     account = Account(email=EMAIL)
     session.add(account)
     session.commit()
     for t in ids[:9]:
         une.add_topic(session, account.id, t, NOW)
-    browser, r = login(api, mails, {"topic_ids": [ids[0], ids[10], ids[11]]})
-    assert r.json()["draft"] == {"added": 1, "ignored": 1}  # one place left; ids[0] is already there
-    assert browser.get(ME).json()["topic_ids"] == ids[:9] + [ids[10]]
+    browser, r = login(api, mails, {"topic_ids": [ids[0], ids[11], ids[12], ids[10], 99999]})
+    draft = r.json()["draft"]
+    assert draft["added"] == 0 and draft["ignored"] == 2  # ids[12] out of the pool + unknown; ids[0] already there
+    conflict = draft["conflict"]
+    assert conflict["edition_date"] == "2026-11-27" and conflict["une_count"] == 9
+    assert conflict["topic_ids"] == [ids[11], ids[10]]  # the draft's order, only what would change the une
+    assert conflict["une_last_added_at"] is not None
+    assert browser.get(ME).json()["topic_ids"] == ids[:9]  # untouched: the citizen decides
+
+
+def test_draft_already_in_the_une_is_no_conflict(api, mails, ids, session):
+    account = Account(email=EMAIL)
+    session.add(account)
+    session.commit()
+    for t in ids[:3]:
+        une.add_topic(session, account.id, t, NOW)
+    browser, r = login(api, mails, {"topic_ids": [ids[1], ids[12]]})
+    assert r.json()["draft"] == {"added": 0, "ignored": 1, "conflict": None}
+    assert browser.get(ME).json()["topic_ids"] == ids[:3]
+
+
+def test_conflict_then_replace_or_merge_through_the_usual_routes(api, mails, ids, session):
+    account = Account(email=EMAIL)
+    session.add(account)
+    session.commit()
+    for t in ids[:9]:
+        une.add_topic(session, account.id, t, NOW)
+    browser, r = login(api, mails, {"topic_ids": [ids[10], ids[11]]})
+    wanted = r.json()["draft"]["conflict"]["topic_ids"]
+    merged = browser.post(f"{ME}/merge", json={"topic_ids": wanted}).json()
+    assert merged["added"] == 1 and merged["ignored"] == 1  # one free place
+    assert browser.put(ME, json={"topic_ids": wanted}).json()["topic_ids"] == [ids[10], ids[11]]
 
 
 def test_closed_edition_drops_the_draft_and_writes_nothing(api, mails, ids, session):
@@ -140,7 +169,7 @@ def test_after_publication_the_draft_goes_to_the_next_edition(api, mails, ids, s
     session.add(Edition(edition_date=DAY, participants=0))
     session.commit()
     browser, r = login(api, mails, {"topic_ids": ids[:2]})
-    assert r.json()["draft"] == {"added": 2, "ignored": 0}
+    assert r.json()["draft"] == {"added": 2, "ignored": 0, "conflict": None}
     assert browser.get(ME).json()["edition_date"] == "2026-11-28"
 
 
@@ -183,5 +212,5 @@ def test_a_merge_failure_does_not_block_the_login(api, mails, ids, monkeypatch):
 
     monkeypatch.setattr(une, "merge", boom)
     browser, r = login(api, mails, {"topic_ids": ids[:2]})
-    assert r.status_code == 200 and r.json()["draft"] == {"added": 0, "ignored": 2}
+    assert r.status_code == 200 and r.json()["draft"] == {"added": 0, "ignored": 2, "conflict": None}
     assert browser.get("/api/me").status_code == 200

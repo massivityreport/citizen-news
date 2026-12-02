@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.db import get_session
 from app.deps import SESSION_COOKIE, clock, client_ip, current_account, session_token
 from app.models.entities import Account
-from app.schemas import DraftResult, EmailOut, MagicLinkRequest, VerifyOut, VerifyRequest
+from app.schemas import DraftConflictOut, DraftResult, EmailOut, MagicLinkRequest, VerifyOut, VerifyRequest
 from app.services import ai_users, auth, une
 from app.services.ratelimit import RateLimiter, email_key, enforce, get_rate_limiter
 from app.services.mailer import Mailer, get_mailer, login_message
@@ -74,11 +74,25 @@ def verify(
 
 
 def _merge_draft(db: Session, account: Account, topic_ids: list[int], at: datetime) -> DraftResult | None:
-    """Merge the draft into the account's une if the edition is open (same rule as /me/une/merge).
-    Never fails the login (on failure: added 0, everything ignored), never logs the draft."""
+    """Merge the draft into the account's une if the edition is open (same rule as /me/une/merge), UNLESS the account
+    already has a une for this edition and the draft would change it: then nothing is written and the conflict is
+    returned, the citizen decides. Never fails the login (on failure: added 0, everything ignored), never logs the draft."""
     if not topic_ids:
         return None
     try:
+        conflict = une.draft_conflict(db, account.id, topic_ids, at)
+        db.rollback()  # read only: no transaction left open
+        if conflict is not None:
+            return DraftResult(
+                added=0,
+                ignored=conflict.ignored,
+                conflict=DraftConflictOut(
+                    edition_date=conflict.state.edition_date,
+                    une_count=conflict.une_count,
+                    une_last_added_at=conflict.une_last_added_at,
+                    topic_ids=conflict.topic_ids,
+                ),
+            )
         result = une.merge(db, account.id, topic_ids, at)
     except une.UneClosed:
         return None  # closed edition: the draft is dropped, nothing is written

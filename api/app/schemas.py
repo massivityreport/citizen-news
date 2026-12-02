@@ -46,6 +46,25 @@ class UneOut(BaseModel):
     closes_at: datetime
     open: bool
     topic_ids: list[int]
+    last_added_at: datetime | None = None  # latest addition still in the une (null: empty une)
+
+
+class ArchivedTopicOut(BaseModel):
+    topic_id: int
+    title: str
+    rank: int | None  # rank in the published collective une, null if it did not make it
+
+
+class ArchivedUneOut(BaseModel):
+    edition_date: date
+    published: bool  # false while the closed edition waits for its publication
+    participants: int | None
+    topics: list[ArchivedTopicOut]
+
+
+class ArchivedUneList(BaseModel):
+    items: list[ArchivedUneOut]
+    next_before: date | None  # pass it as `before` for the next page; null: last page
 
 
 class MergeOut(BaseModel):
@@ -194,9 +213,19 @@ class EmailOut(BaseModel):
     email: str
 
 
+class DraftConflictOut(BaseModel):
+    edition_date: date
+    une_count: int
+    une_last_added_at: datetime | None
+    topic_ids: list[int]  # draft topics in the pool and not in the une: what replacing or merging would bring
+
+
 class DraftResult(BaseModel):
     added: int
     ignored: int
+    # Not null: the account already has a une for this edition and the draft would change it. Nothing was written;
+    # the client asks the citizen (keep / PUT /me/une to replace / POST /me/une/merge to merge).
+    conflict: DraftConflictOut | None = None
 
 
 class VerifyOut(BaseModel):

@@ -6,14 +6,14 @@ open/closed check and the count are made on the state the write really sees. Uni
 (account, edition_date, topic) is also enforced by the database.
 """
 
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import date, datetime
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from app.models.entities import MAX_UNE_TOPICS, Account, Selection, Topic
+from app.models.entities import MAX_UNE_TOPICS, Account, Edition, EditionTopic, Selection, Topic
 from app.services.edition_calendar import EditionState, edition_state
 from app.services.edition_close import LOCK_KEY
 from app.services.pool import eligible_pool
@@ -59,6 +59,8 @@ class InvalidTopics(UneError):
 class Une:
     state: EditionState
     topic_ids: list[int]
+    # When the latest topic still in the une was added (None: empty une). Removals do not change it.
+    last_added_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -74,7 +76,22 @@ def dedupe(topic_ids: list[int]) -> list[int]:
 
 def current_une(session: Session, account_id: int, now: datetime) -> Une:
     state = edition_state(session, now)
-    return Une(state, _topic_ids(session, account_id, state))
+    return Une(state, _topic_ids(session, account_id, state), _last_added_at(session, account_id, state))
+
+
+def _last_added_at(session: Session, account_id: int, state: EditionState) -> datetime | None:
+    return session.scalar(
+        select(func.max(Selection.created_at)).where(
+            Selection.account_id == account_id, Selection.edition_date == state.edition_date
+        )
+    )
+
+
+def _done(session: Session, account_id: int, state: EditionState, topic_ids: list[int]) -> Une:
+    """Read the date of the latest addition in the write's transaction, then commit."""
+    last = _last_added_at(session, account_id, state)
+    session.commit()
+    return Une(state, topic_ids, last)
 
 
 def _topic_ids(session: Session, account_id: int, state: EditionState) -> list[int]:
@@ -140,8 +157,7 @@ def add_topic(session: Session, account_id: int, topic_id: int, now: datetime) -
             _fail(session, UneFull())
         _insert(session, account_id, state, [topic_id])
         current = current + [topic_id]
-    session.commit()
-    return Une(state, current)
+    return _done(session, account_id, state, current)
 
 
 def remove_topic(session: Session, account_id: int, topic_id: int, now: datetime) -> Une:
@@ -152,8 +168,7 @@ def remove_topic(session: Session, account_id: int, topic_id: int, now: datetime
             Selection.account_id == account_id, Selection.edition_date == state.edition_date, Selection.topic_id == topic_id
         )
     )
-    session.commit()
-    return Une(state, [t for t in current if t != topic_id])
+    return _done(session, account_id, state, [t for t in current if t != topic_id])
 
 
 def replace(
@@ -179,8 +194,7 @@ def replace(
     )
     new = [t for t in topic_ids if t not in current]
     _insert(session, account_id, state, new, reasons)
-    session.commit()
-    return Une(state, keep + new)
+    return _done(session, account_id, state, keep + new)
 
 
 def merge(session: Session, account_id: int, topic_ids: list[int], now: datetime) -> MergeResult:
@@ -196,5 +210,100 @@ def merge(session: Session, account_id: int, topic_ids: list[int], now: datetime
     ignored += max(len(fitting) - room, 0)
     new = fitting[: max(room, 0)]
     _insert(session, account_id, state, new)
-    session.commit()
-    return MergeResult(len(new), ignored, Une(state, current + new))
+    return MergeResult(len(new), ignored, _done(session, account_id, state, current + new))
+
+
+# --- Draft at login ---
+
+
+@dataclass(frozen=True)
+class DraftConflict:
+    """The account already has a une for the edition and the draft would change it: the citizen decides."""
+
+    state: EditionState
+    une_count: int
+    une_last_added_at: datetime | None
+    topic_ids: list[int]  # draft topics that are in the pool and not already in the une, in the draft's order
+    ignored: int  # draft topics not in the une that are unknown or out of the pool (as in `merge`)
+
+
+def draft_conflict(session: Session, account_id: int, topic_ids: list[int], now: datetime) -> DraftConflict | None:
+    """None when the draft can be merged without asking: closed edition, empty une, or nothing new in the draft.
+    Read only (no lock): the decision is taken later through the usual writes, which re-check everything."""
+    state = edition_state(session, now)
+    if not state.open:
+        return None
+    current = _topic_ids(session, account_id, state)
+    if not current:
+        return None
+    candidates = [t for t in dedupe(topic_ids) if t not in current]
+    in_pool = {e.topic_id for e in eligible_pool(session, now, candidates)} if candidates else set()
+    usable = [t for t in candidates if t in in_pool]
+    if not usable:
+        return None
+    return DraftConflict(
+        state, len(current), _last_added_at(session, account_id, state), usable, len(candidates) - len(usable)
+    )
+
+
+# --- Personal archives ---
+
+
+@dataclass(frozen=True)
+class ArchivedTopic:
+    topic_id: int
+    title: str
+    rank: int | None  # rank in the published collective une, None if it did not make it
+
+
+@dataclass(frozen=True)
+class ArchivedUne:
+    edition_date: date
+    published: bool
+    participants: int | None
+    topics: list[ArchivedTopic] = field(default_factory=list)
+
+
+def archived_unes(
+    session: Session, account_id: int, now: datetime, limit: int, before: date | None = None
+) -> tuple[list[ArchivedUne], date | None]:
+    """The account's unes of CLOSED editions, newest first, `limit` editions per page (cursor: `before`, exclusive).
+    Returns the page and the cursor of the next page (None: last page).
+
+    Titles: the frozen title of the published edition when the topic made the collective une, else the topic's
+    current title (topics are never deleted outside the development demo; their title can still follow the
+    clustering for a day or two)."""
+    state = edition_state(session, now)
+    query = select(Selection.edition_date).where(Selection.account_id == account_id)
+    if state.open:
+        # Everything but the edition being composed. With no open edition (closing passed, publication pending),
+        # every recorded une is closed, including the ones of later pending days.
+        query = query.where(Selection.edition_date < state.edition_date)
+    if before is not None:
+        query = query.where(Selection.edition_date < before)
+    dates = list(session.scalars(query.distinct().order_by(Selection.edition_date.desc()).limit(limit + 1)))
+    next_before = dates[limit - 1] if len(dates) > limit else None
+    dates = dates[:limit]
+    if not dates:
+        return [], None
+    rows = session.execute(
+        select(Selection.edition_date, Selection.topic_id, Topic.title)
+        .join(Topic, Topic.id == Selection.topic_id)
+        .where(Selection.account_id == account_id, Selection.edition_date.in_(dates))
+        .order_by(Selection.edition_date, Selection.id)
+    ).all()
+    editions = {e.edition_date: e for e in session.scalars(select(Edition).where(Edition.edition_date.in_(dates)))}
+    frozen: dict[tuple[date, int], tuple[int, str]] = {}
+    if editions:
+        by_id = {e.id: e.edition_date for e in editions.values()}
+        for et in session.scalars(select(EditionTopic).where(EditionTopic.edition_id.in_(list(by_id)))):
+            if et.topic_id is not None:
+                frozen[(by_id[et.edition_id], et.topic_id)] = (et.rank, et.title)
+    topics: dict[date, list[ArchivedTopic]] = {d: [] for d in dates}
+    for day, topic_id, title in rows:
+        rank, frozen_title = frozen.get((day, topic_id), (None, title))
+        topics[day].append(ArchivedTopic(topic_id, frozen_title, rank))
+    page = [
+        ArchivedUne(d, d in editions, editions[d].participants if d in editions else None, topics[d]) for d in dates
+    ]
+    return page, next_before
