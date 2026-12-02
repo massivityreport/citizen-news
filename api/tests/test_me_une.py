@@ -62,7 +62,7 @@ def test_session_required(client, method, path, body):
 def test_empty_une_has_the_edition_envelope(logged):
     r = logged.get(UNE)
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
-    assert r.json() == {"edition_date": "2026-11-27", "closes_at": "2026-11-27T16:00:00Z", "open": True, "topic_ids": []}
+    assert r.json() == {"edition_date": "2026-11-27", "closes_at": "2026-11-27T16:00:00Z", "open": True, "topic_ids": [], "last_added_at": None}
 
 
 def test_add_keeps_order_of_addition_and_is_idempotent(logged, pool_ids):
@@ -182,7 +182,7 @@ def test_merge_adds_without_overwriting(logged, pool_ids):
     assert (body["added"], body["ignored"]) == (2, 0)  # an existing topic is neither added nor ignored
     assert body["une"]["topic_ids"] == [pool_ids[0], pool_ids[1], pool_ids[2], pool_ids[3]]
     assert ids_of(logged) == body["une"]["topic_ids"]
-    assert set(body["une"]) == {"edition_date", "closes_at", "open", "topic_ids"}
+    assert set(body["une"]) == {"edition_date", "closes_at", "open", "topic_ids", "last_added_at"}
 
 
 def test_merge_ignores_unknown_and_out_of_pool_topics(logged, session, media, pool_ids):
@@ -239,7 +239,7 @@ def test_after_publication_the_une_restarts_empty_for_the_next_edition(client, l
     session.add(Edition(edition_date=DAY, participants=1))  # the worker publishes
     session.commit()
     body = logged.get(UNE).json()
-    assert body == {"edition_date": "2026-11-28", "closes_at": "2026-11-28T16:00:00Z", "open": True, "topic_ids": []}
+    assert body == {"edition_date": "2026-11-28", "closes_at": "2026-11-28T16:00:00Z", "open": True, "topic_ids": [], "last_added_at": None}
     assert put(logged, pool_ids[1]).json()["topic_ids"] == [pool_ids[1]]
     # yesterday's une is untouched
     assert session.scalars(select(Selection.topic_id).where(Selection.edition_date == DAY)).all() == [pool_ids[0]]

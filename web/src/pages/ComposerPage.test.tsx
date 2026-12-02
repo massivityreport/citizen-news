@@ -85,6 +85,33 @@ describe("Composer : journal du parcours", () => {
   });
 });
 
+describe("Composer : cycle de l'édition", () => {
+  const current = (date: string, serverTime: string) => ({
+    "GET /api/edition/current": () =>
+      res(200, {
+        edition: { date, published_at: "2026-11-26T16:00:05Z", participants: 3, ai_participants: 0, topics: [] },
+        next_close_at: "2026-11-27T16:00:00Z",
+        server_time: serverTime,
+      }),
+  });
+
+  it("après la publication du jour : la une publiée est annoncée, on compose celle de demain", async () => {
+    mount({ routes: current("2026-11-26", "2026-11-26T18:30:00Z") }); // 19 h 30 à Paris, le 26
+    renderPage();
+    const line = await screen.findByText(/est publiée — vous composez/);
+    expect(line).toHaveTextContent("La une du 26 novembre est publiée — vous composez maintenant celle de demain, vendredi 27 novembre.");
+    expect(within(line).getByRole("link", { name: "26 novembre" })).toHaveAttribute("href", "/une/2026-11-26");
+  });
+
+  it("le lendemain matin : plus de bandeau de transition, seulement l'édition visée", async () => {
+    mount({ routes: current("2026-11-26", "2026-11-27T07:00:00Z") });
+    renderPage();
+    expect(await screen.findByText(/Votre une pour l’édition du/)).toHaveTextContent("vendredi 27 novembre");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByText(/est publiée — vous composez/)).not.toBeInTheDocument();
+  });
+});
+
 describe("Composer : écran principal", () => {
   it("nom, heure, jauge, aperçu, onglets, carte et boutons", async () => {
     const { fn } = mount();
@@ -92,7 +119,8 @@ describe("Composer : écran principal", () => {
     expect(await screen.findByRole("heading", { level: 3, name: "Sujet 1" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Composer ma une" })).toBeInTheDocument();
     expect(screen.getAllByText("Citizen News").length).toBeGreaterThanOrEqual(2); // en-tête du site + écran principal
-    expect(screen.getByText(/Prochaine une à/)).toBeInTheDocument();
+    // L'édition visée et sa clôture, à l'heure de Paris (16:00 UTC en novembre = 17 h).
+    expect(screen.getByText(/Votre une pour l’édition du/)).toHaveTextContent("Votre une pour l’édition du vendredi 27 novembre — clôture à 17 h");
     expect(screen.getByRole("progressbar", { name: "0/10 sujets" })).toBeInTheDocument();
     expect(screen.getByText("Non enregistrée")).toBeInTheDocument();
     expect(screen.getAllByText("Place libre")).toHaveLength(10);

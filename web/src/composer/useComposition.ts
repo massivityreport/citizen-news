@@ -218,25 +218,86 @@ export function useComposition(meta: EditionMeta | undefined, poolIds?: Readonly
     }
   }, [qc, email]);
 
-  // Fusion automatique, une fois par connexion (par e-mail) : jamais deux envois, même en StrictMode.
+  /**
+   * Conflit : la une du compte n'est pas vide et le brouillon apporterait des sujets. Rien n'est envoyé : le
+   * citoyen choisit (garder sa une, la remplacer par le brouillon, ou fusionner). « Garder » supprime le brouillon.
+   */
+  const keepSavedUne = useCallback(() => {
+    draftStore.clear();
+    if (email) setMergeNote({ email, text: "Brouillon supprimé : votre une enregistrée est conservée." });
+  }, [email]);
+
+  /** PUT /api/me/une avec le brouillon (sujets encore au bassin si on le connaît), puis vide le brouillon après succès. */
+  const replaceWithDraft = useCallback(async (): Promise<Result> => {
+    if (merging.current) return { outcome: "unavailable" };
+    const d = draftStore.get();
+    const base = qc.getQueryData<Une>(uneKey);
+    if (!email || !base) return { outcome: "unavailable" };
+    if (d.editionDate !== null && d.editionDate !== base.edition_date) {
+      draftStore.clear();
+      return { outcome: "absent" };
+    }
+    const next = (poolIds ? d.ids.filter((id) => poolIds.has(id)) : d.ids).slice(0, MAX_PLACES);
+    if (next.length === 0) return { outcome: "absent" };
+    merging.current = true;
+    setMergeBusy(true);
+    setMergeFailed(null);
+    try {
+      qc.setQueryData(uneKey, await api.uneReplace(next));
+      draftStore.clear();
+      setMergeNote({ email, text: `Votre une a été remplacée par votre brouillon (${next.length} sujet${next.length > 1 ? "s" : ""}).` });
+      return { outcome: "added" };
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && CLOSED_RE.test(e.message)) {
+        setClosedFor(base.edition_date);
+        return { outcome: "closed", message: e.message };
+      }
+      if (e instanceof ApiError && e.status === 401) {
+        qc.setQueryData(meKey, null);
+        return { outcome: "unauthorized", message: e.message };
+      }
+      return { outcome: "error", message: e instanceof ApiError ? e.message : "Le réseau ne répond pas. Réessayez." };
+    } finally {
+      merging.current = false;
+      setMergeBusy(false);
+    }
+  }, [qc, email, poolIds]);
+
+  const inPool = (id: number) => !poolIds || poolIds.has(id);
+  const draftConflict =
+    mode === "server" && ready && !closed && !mergeBusy && ids.length > 0 && pendingDraft.length > 0
+      ? {
+          /** Sujets du brouillon (pour « remplacer »). */
+          draftCount: localIds.filter(inPool).length,
+          uneCount: ids.length,
+          lastAddedAt: unData?.last_added_at ?? null,
+          /** Ce qu'une fusion ajouterait : places libres et sujets nouveaux encore au bassin. */
+          mergeable: Math.min(MAX_PLACES - ids.length, pendingDraft.filter(inPool).length),
+        }
+      : null;
+
+  // Fusion automatique dans une une VIDE seulement, une fois par connexion (par e-mail) : jamais deux envois, même
+  // en StrictMode. Une une déjà composée n'est jamais modifiée sans décision (voir draftConflict).
   const autoFor = useRef<string | null>(null);
   const hasDraft = localIds.length > 0;
   const settled = une.isSuccess && !une.isFetching;
+  const uneEmpty = (unData?.topic_ids.length ?? 0) === 0;
+  const nothingNew = hasDraft && pendingDraft.length === 0;
   useEffect(() => {
     if (mode !== "server") {
       autoFor.current = null;
       return;
     }
     if (!settled || closed || !email || autoFor.current === email) return;
-    if (draftStale) {
-      draftStore.clear();
+    if (draftStale || nothingNew) {
+      draftStore.clear(); // autre édition, ou tout est déjà dans la une : rien ne se perd
       return;
     }
-    if (!hasDraft) return;
+    if (!hasDraft || !uneEmpty) return;
     autoFor.current = email;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- envoi réseau déclenché une fois ; l'état « en cours » suit
     void mergeDraft();
-  }, [mode, settled, closed, email, hasDraft, draftStale, mergeDraft]);
+  }, [mode, settled, closed, email, hasDraft, draftStale, nothingNew, uneEmpty, mergeDraft]);
 
   return {
     mode,
@@ -260,6 +321,11 @@ export function useComposition(meta: EditionMeta | undefined, poolIds?: Readonly
     mergeNote,
     mergeDraft,
     discardDraft: () => draftStore.clear(),
+    draftConflict,
+    keepSavedUne,
+    replaceWithDraft,
+    /** Dernier ajout à la une du compte (null : vide ou brouillon local). */
+    lastAddedAt: unData?.last_added_at ?? null,
     email,
   };
 }

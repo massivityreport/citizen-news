@@ -7,6 +7,7 @@ import HomePage from "./pages/HomePage";
 const ComposerPage = lazy(() => import("./pages/ComposerPage"));
 const EditionPage = lazy(() => import("./pages/EditionPage"));
 const ArchivesPage = lazy(() => import("./pages/ArchivesPage"));
+const MyUnesPage = lazy(() => import("./pages/MyUnesPage"));
 const HowItWorksPage = lazy(() => import("./pages/HowItWorksPage"));
 const AiUsersPage = lazy(() => import("./pages/AiUsersPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
@@ -47,6 +48,7 @@ export function AppRoutes() {
           <Route path="jouer" element={<Navigate to="/composer" replace />} />
           <Route path="une/:date" element={<EditionPage />} />
           <Route path="archives" element={<ArchivesPage />} />
+          <Route path="mes-unes" element={<MyUnesPage />} />
           <Route path="comment-ca-marche" element={<HowItWorksPage />} />
           <Route path="ia" element={<AiUsersPage />} />
           <Route path="connexion" element={<LoginPage />} />

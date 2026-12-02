@@ -140,6 +140,25 @@ describe("Vérification du lien", () => {
     expect(draftStore.get().ids).toEqual([4, 5, 8]);
   });
 
+  it("une déjà composée sur le compte : rien n'est modifié, le choix se fait sur /composer", async () => {
+    draftStore.clear();
+    const conflict = { edition_date: "2026-11-27", une_count: 10, une_last_added_at: "2026-11-26T17:11:00Z", topic_ids: [4, 5] };
+    session({ "POST /api/auth/verify": () => res(200, { email: EMAIL, draft: { added: 0, ignored: 0, conflict } }) });
+    renderLogin("/connexion?token=t");
+    expect(await screen.findByText(/Votre compte a déjà une une pour cette édition \(10 sujets\) : rien n’a été modifié/)).toBeInTheDocument();
+    // Lien ouvert sur un autre appareil : le brouillon du lien est recopié pour que la décision reste possible.
+    expect(draftStore.get()).toEqual({ editionDate: "2026-11-27", ids: [4, 5] });
+  });
+
+  it("conflit et brouillon local de la même édition : le brouillon local est gardé tel quel", async () => {
+    draftStore.set({ editionDate: "2026-11-27", ids: [4, 5, 8] });
+    const conflict = { edition_date: "2026-11-27", une_count: 3, une_last_added_at: null, topic_ids: [4, 5] };
+    session({ "POST /api/auth/verify": () => res(200, { email: EMAIL, draft: { added: 0, ignored: 1, conflict } }) });
+    renderLogin("/connexion?token=t");
+    await screen.findByText(/rien n’a été modifié/);
+    expect(draftStore.get().ids).toEqual([4, 5, 8]);
+  });
+
   it("oublie la une en cache (autre compte) à la connexion", async () => {
     const client = makeQueryClient();
     client.setQueryData(uneKey, { edition_date: "2026-11-27", closes_at: "x", open: true, topic_ids: [1] });

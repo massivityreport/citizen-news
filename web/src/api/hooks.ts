@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import type { PoolTab } from "./types";
 
@@ -20,6 +20,20 @@ export function useLogout() {
 }
 
 export const uneKey = ["une"] as const;
+/** Sous la clé de la une : oubliées avec elle à la déconnexion ou au changement de compte. */
+export const myUnesKey = ["une", "archives"] as const;
+
+/** Mes unes passées (éditions closes), de la plus récente à la plus ancienne, page par page. */
+export function useMyUnes(enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: myUnesKey,
+    queryFn: ({ pageParam }) => api.myUnes(20, pageParam ?? undefined),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next_before,
+    enabled,
+    staleTime: 60_000,
+  });
+}
 export const poolKey = (tab: PoolTab, seed: string) => ["pool", tab, tab === "random" ? seed : ""] as const;
 
 const POOL_REFRESH_MS = 60_000;

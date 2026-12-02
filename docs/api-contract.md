@@ -74,7 +74,7 @@ Précisions : `total` = nombre de sujets de l'onglet (`items` est plafonné à 3
 
 Session citoyenne requise (`cn_session`), `401` sinon. La une est celle de l'édition en cours (`edition_date` ci-dessus). Un compte = une une par `edition_date` (unicité en base : `selections`). 10 places au plus, sans ordre ni poids, moins de 10 autorisé.
 
-Corps commun (« une ») : `{ "edition_date": "2026-11-27", "closes_at": "2026-11-27T16:00:00Z", "open": true, "topic_ids": [12, 7] }` (ordre d'ajout, sans compteur).
+Corps commun (« une ») : `{ "edition_date": "2026-11-27", "closes_at": "2026-11-27T16:00:00Z", "open": true, "topic_ids": [12, 7], "last_added_at": "2026-11-27T09:12:00Z" }` (ordre d'ajout, sans compteur). `last_added_at` : date du dernier ajout encore présent dans la une (`null` si elle est vide) ; un retrait ne la change pas. Le front l'affiche quand il demande au citoyen de choisir entre sa une enregistrée et un brouillon (« composée le … à … »).
 
 | Route | Effet |
 |---|---|
@@ -82,6 +82,7 @@ Corps commun (« une ») : `{ "edition_date": "2026-11-27", "closes_at": "2026-1
 | `PUT /api/me/une` `{"topic_ids": [...]}` | remplace toute la une (dédoublonnés, ≤ 10 après dédoublonnage, sujets existants — le bassin n'est pas exigé ici) ; plus de 10, identifiant invalide ou sujet inconnu → `422` · `200` → une |
 | `PUT /api/me/une/topics/{id}` | ajoute un sujet (idempotent, même hors bassin s'il est déjà dans la une) ; une pleine → `409 "Votre une est complète"` ; sujet inconnu → `404` ; sujet existant mais hors bassin → `422 "Ce sujet n'est plus au bassin du jour"` · `200` → une |
 | `DELETE /api/me/une/topics/{id}` | retire (idempotent) · `200` → une |
+| `GET /api/me/unes?limit=20&before=AAAA-MM-JJ` | **mes unes passées** (éditions closes : tout sauf l'édition ouverte), de la plus récente à la plus ancienne, `limit` éditions par page (1–100, 20 par défaut), `before` exclusif (`422` si invalide) · `200` → `{"items": [{"edition_date": "2026-12-01", "published": true, "participants": 12, "topics": [{"topic_id": 3, "title": "…", "rank": 2}, {"topic_id": 8, "title": "…", "rank": null}]}], "next_before": "2026-12-01"}`. Privé : le compte de la session seulement. `rank` : rang du sujet dans la une citoyenne publiée, `null` s'il n'y est pas entré ; `published: false` (et `participants: null`) pour une édition close en attente de publication. Titre : celui, figé, de l'édition publiée quand le sujet y est entré, sinon le titre courant du sujet. `next_before` : à passer en `before` pour la page suivante, `null` à la dernière. |
 | `POST /api/me/une/merge` `{"topic_ids": [...]}` | fusionne sans écraser : l'existant reste, les nouveaux s'ajoutent jusqu'à 10 places, sujets inconnus ou hors bassin ignorés (ainsi que ceux qui ne tiennent plus dans les 10 places : ils comptent dans `ignored` ; un sujet déjà présent n'est ni ajouté ni ignoré) ; plus de 10 identifiants distincts → `422` · `200` → `{"added": 2, "ignored": 1, "une": {…}}` |
 
 Toute écriture : `409 {"detail": "La clôture est passée, la une du jour n'est plus modifiable"}` si `open` est faux. `open` est faux dès l'heure de clôture, même si le worker est en retard ; il redevient vrai (pour l'édition suivante, une vide) quand l'édition du jour est publiée.
@@ -156,7 +157,7 @@ Le serveur garde le brouillon **avec le jeton** (jamais dans l'URL ; supprimé q
 
 Requête : `{"token": "…"}` (jeton à usage unique, durée de vie limitée).
 
-- `200` → `{"email": "a@example.org", "draft": {"added": 2, "ignored": 1} | null}` : si l'édition est ouverte et qu'un brouillon est attaché, il est fusionné (règle de `/api/me/une/merge`) dans la une du compte, même si le navigateur est différent ; édition fermée → brouillon ignoré, `draft: null`. Si la fusion échoue (panne), la connexion réussit quand même avec `draft: {"added": 0, "ignored": n}`. En-tête `Set-Cookie` de session `httpOnly` (`SameSite=Lax`, `Secure` hors développement).
+- `200` → `{"email": "a@example.org", "draft": {"added": 2, "ignored": 1, "conflict": null} | null}` : si l'édition est ouverte et qu'un brouillon est attaché, il est fusionné (règle de `/api/me/une/merge`) dans la une du compte, même si le navigateur est différent, **sauf si le compte a déjà une une non vide pour cette édition et que le brouillon apporterait des sujets** (au bassin, absents de la une) : alors **rien n'est écrit** et `draft` vaut `{"added": 0, "ignored": n, "conflict": {"edition_date": "2026-11-27", "une_count": 10, "une_last_added_at": "2026-11-26T17:11:00Z", "topic_ids": [4, 5]}}` (`topic_ids` : ce que le brouillon apporterait, dans son ordre). Le client demande au citoyen : garder sa une (le brouillon est abandonné), la remplacer (`PUT /api/me/une`) ou fusionner (`POST /api/me/une/merge`). Brouillon déjà entièrement dans la une → aucun conflit, rien d'écrit. Édition fermée → brouillon ignoré, `draft: null`. Si la fusion échoue (panne), la connexion réussit quand même avec `draft: {"added": 0, "ignored": n, "conflict": null}`. En-tête `Set-Cookie` de session `httpOnly` (`SameSite=Lax`, `Secure` hors développement).
 - `400` jeton invalide, expiré ou déjà utilisé · `429`.
 
 ### `POST /api/auth/logout`
