@@ -6,6 +6,7 @@ import HomePage from "./pages/HomePage";
 // La home est dans le bundle principal ; les autres routes sont chargées à la demande.
 const ComposerPage = lazy(() => import("./pages/ComposerPage"));
 const EditionPage = lazy(() => import("./pages/EditionPage"));
+const TopicPage = lazy(() => import("./pages/TopicPage"));
 const ArchivesPage = lazy(() => import("./pages/ArchivesPage"));
 const MyUnesPage = lazy(() => import("./pages/MyUnesPage"));
 const HowItWorksPage = lazy(() => import("./pages/HowItWorksPage"));
@@ -47,6 +48,7 @@ export function AppRoutes() {
           <Route path="composer" element={<ComposerPage />} />
           <Route path="jouer" element={<Navigate to="/composer" replace />} />
           <Route path="une/:date" element={<EditionPage />} />
+          <Route path="une/:date/:rank" element={<TopicPage />} />
           <Route path="archives" element={<ArchivesPage />} />
           <Route path="mes-unes" element={<MyUnesPage />} />
           <Route path="comment-ca-marche" element={<HowItWorksPage />} />

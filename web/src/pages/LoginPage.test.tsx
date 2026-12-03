@@ -103,7 +103,7 @@ describe("Vérification du lien", () => {
     expect(await screen.findByText("Vous êtes connecté·e.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("loc")).toHaveTextContent(/^\/connexion$/));
     expect(bodiesOf(fn, "POST /api/auth/verify")).toEqual([{ token: "secret123" }]);
-    expect(within(screen.getByRole("banner")).getByText(EMAIL)).toBeInTheDocument();
+    expect(within(screen.getByRole("banner")).getByRole("button", { name: `Se déconnecter (${EMAIL})` })).toBeInTheDocument();
     expect(JSON.stringify({ ...localStorage })).not.toContain("secret123");
     await userEvent.click(screen.getByRole("link", { name: "Continuer" }));
     await waitFor(() => expect(screen.getByTestId("loc")).toHaveTextContent("/composer"));

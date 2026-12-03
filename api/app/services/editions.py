@@ -1,12 +1,14 @@
 """Read side of the published editions: always the frozen copy, never recomputed from live topics."""
 
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models.entities import Edition, EditionTopic
+from app.models.entities import Account, Edition, EditionTopic, Selection
 from app.schemas import EditionOut, EditionSummary, EditionTopicOut, SourceOut
+from app.services.edition_calendar import edition_state
+from config.settings import get_settings
 
 
 def edition_out(session: Session, edition: Edition) -> EditionOut:
@@ -59,3 +61,17 @@ def edition_summaries_page(session: Session, limit: int, offset: int) -> list[Ed
     return [
         EditionSummary(date=d, published_at=p, participants=n, ai_participants=ai, topic_count=c) for d, p, n, ai, c in rows
     ]
+
+
+def composers(session: Session, now: datetime) -> int | None:
+    """Citizens (AI users excluded) who already have a non-empty une for the open edition, or None while no edition
+    is open or below COMPOSERS_DISPLAY_THRESHOLD (a small number would rather discourage than encourage)."""
+    state = edition_state(session, now)
+    if not state.open:
+        return None
+    count = session.scalar(
+        select(func.count(func.distinct(Selection.account_id)))
+        .join(Account, Account.id == Selection.account_id)
+        .where(Selection.edition_date == state.edition_date, Account.is_ai.is_(False))
+    ) or 0
+    return count if count >= get_settings().composers_display_threshold else None

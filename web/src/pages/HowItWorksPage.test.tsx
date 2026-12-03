@@ -9,6 +9,8 @@ afterEach(() => vi.unstubAllGlobals());
 const current = (participants = 120): CurrentEdition => ({
   edition: { date: "2026-11-26", published_at: "2026-11-26T16:00:00Z", participants, ai_participants: 0, topics: [] },
   next_close_at: "2026-11-27T16:00:00Z",
+  day_starts_at: "2026-11-27T03:00:00Z",
+  composers: null,
   server_time: "2026-11-27T10:00:00Z",
 });
 const routes = (body: CurrentEdition | (() => Response)) => ({
@@ -90,7 +92,7 @@ describe("Comment ça marche", () => {
   });
 
   it("aucune édition : le nombre de participants est absent proprement", async () => {
-    stubFetch(routes({ edition: null, next_close_at: "2026-11-27T16:00:00Z", server_time: "2026-11-27T10:00:00Z" }));
+    stubFetch(routes({ edition: null, next_close_at: "2026-11-27T16:00:00Z", server_time: "2026-11-27T10:00:00Z", day_starts_at: "2026-11-27T03:00:00Z", composers: null }));
     renderApp("/comment-ca-marche");
     expect(await screen.findByText(/Aucune une n’a encore été publiée/)).toBeInTheDocument();
     expect(screen.queryByText(/participants?$/)).not.toBeInTheDocument();

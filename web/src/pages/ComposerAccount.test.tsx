@@ -233,7 +233,7 @@ describe("Fusion : garde-fous", () => {
     });
     await heading(1);
     expect(await screen.findByText(/1 sujet ajouté à votre une/)).toBeInTheDocument();
-    await click("Se déconnecter");
+    await click(/^Se déconnecter/);
     await waitFor(() => expect(screen.queryByText(/1 sujet ajouté à votre une/)).not.toBeInTheDocument());
     expect(screen.getByText("Non enregistrée")).toBeInTheDocument();
   });

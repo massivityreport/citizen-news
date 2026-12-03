@@ -117,6 +117,16 @@ export interface CurrentEdition {
   edition: Edition | null;
   next_close_at: string;
   server_time: string;
+  /** Début de la « journée » qui finit à next_close_at (4 h à Paris) : avant, c'est le « soir ». */
+  day_starts_at: string;
+  /** Citoyens ayant déjà composé une une pour l'édition ouverte ; null sous le seuil d'affichage. */
+  composers: number | null;
+}
+
+/** Tous les articles d'un sujet, du plus récent au plus ancien. */
+export interface TopicArticles {
+  topic_id: number;
+  articles: Source[];
 }
 
 export interface EditionSummary {

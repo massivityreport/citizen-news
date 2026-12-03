@@ -1,5 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { api } from "./client";
+import { api, ApiError } from "./client";
 import type { PoolTab } from "./types";
 
 export const meKey = ["me"] as const;
@@ -91,6 +91,17 @@ export function useCurrentEdition() {
 /** Une édition publiée est figée : jamais rafraîchie. */
 export function useEdition(date: string, enabled = true) {
   return useQuery({ queryKey: editionKey(date), queryFn: () => api.edition(date), staleTime: Infinity, enabled });
+}
+
+/** Tous les articles d'un sujet vivant (la page du sujet) ; 404 une fois le sujet supprimé. */
+export function useTopicArticles(id: number | null) {
+  return useQuery({
+    queryKey: ["topic", id, "articles"],
+    queryFn: () => api.topicArticles(id as number),
+    enabled: id !== null,
+    staleTime: 5 * 60_000,
+    retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
+  });
 }
 
 export function useAiUsers() {

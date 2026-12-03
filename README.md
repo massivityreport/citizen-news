@@ -96,6 +96,8 @@ Variables d'environnement (voir `.env.example`) :
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_STARTTLS`, `MAIL_FROM` | Serveur SMTP (port 587 et STARTTLS par défaut ; `SMTP_HOST` obligatoire avec `smtp`). Le mot de passe ne vient que de l'environnement |
 | `TRUST_PROXY` | `true` derrière un reverse proxy (défaut du compose : nginx du service `web`) : l'IP cliente est la dernière entrée de `X-Forwarded-For` (sinon l'en-tête est ignoré) |
 | `EDITION_HOUR`, `EDITION_TIMEZONE` | Heure de clôture (17) et fuseau (`Europe/Paris`) ; changement d'heure géré. **L'API et le worker doivent avoir les mêmes valeurs** (le compose les passe aux deux) |
+| `DAY_START_HOUR` | Début de la « journée » de l'accueil (4) : de cette heure à la clôture, l'accueil pousse la composition ; de la clôture à cette heure (le « soir »), il met la une publiée en avant. Lu par l'API seule |
+| `COMPOSERS_DISPLAY_THRESHOLD` | « N citoyens ont déjà composé » n'est affiché qu'à partir de ce nombre (50), utilisateurs IA exclus |
 | `POOL_WINDOW_HOURS` | Fenêtre du bassin, en heures (24) : un sujet y est s'il a un article plus récent (et au moins 2 médias). Même remarque : API et worker |
 | `THEMES_ENABLED` | `true` : le worker classe les sujets du bassin par thème avec le modèle des utilisateurs IA (`AI_MODEL`, `AI_API_BASE`, clé du fournisseur) ; `false` par défaut |
 | `RATE_LIMIT_UNE_WRITES_PER_ACCOUNT`, `RATE_LIMIT_UNE_WINDOW_SECONDS` | Écritures de la une par compte (60) sur la fenêtre (60 s) ; `429` au-delà |

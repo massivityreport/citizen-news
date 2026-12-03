@@ -49,6 +49,10 @@ Pour chaque entrée de flux, premier candidat valide parmi, dans l'ordre : `medi
 
 ## Bassin de sujets (implémenté)
 
+### `GET /api/topics/{id}/articles` — public
+
+Tous les articles d'un sujet (plusieurs par média), du plus récent au plus ancien, 500 au plus : `{ "topic_id": 12, "articles": [ {"name", "url", "title", "published_at"} ] }` (même forme que `sources`). Aucun compteur. `404 {"detail": "Sujet introuvable."}` si le sujet a été supprimé (la page du sujet affiche alors les sources figées de l'édition) · `Cache-Control: public, max-age=60`.
+
 ### `GET /api/topics/pool?tab=random|recent|theme&seed=<chaîne>&theme=<clé>` — public
 
 `seed` : 8 à 64 caractères `[A-Za-z0-9_-]`. Sujets du jour = au moins un article dans les `POOL_WINDOW_HOURS` dernières heures (24) **et** au moins 2 médias distincts (règle de regroupement inchangée, `min_sources_for_front`). Réponse (plafond 300 items, pas de pagination) :
@@ -106,7 +110,7 @@ Capture **figée** (titre, résumé, sources, nombre de médias… copiés à la
 
 | Route | Réponse |
 |---|---|
-| `GET /api/edition/current` — public | `{ "edition": Édition \| null, "next_close_at": "…Z", "server_time": "…Z" }` (`null` avant la première édition ; `next_close_at` = prochaine heure de clôture strictement après `server_time`, même si le worker est en retard ; `Cache-Control: no-store`) |
+| `GET /api/edition/current` — public | `{ "edition": Édition \| null, "next_close_at": "…Z", "server_time": "…Z", "day_starts_at": "…Z", "composers": int \| null }` (`null` avant la première édition ; `next_close_at` = prochaine heure de clôture strictement après `server_time`, même si le worker est en retard ; `day_starts_at` = début de la « journée » qui finit à `next_close_at`, `DAY_START_HOUR` h locale (4) du même jour : avant, c'est le « soir » et l'accueil met la une publiée en avant, après il pousse la composition ; `composers` = citoyens (utilisateurs IA exclus) ayant déjà une une non vide pour l'édition ouverte, `null` sous `COMPOSERS_DISPLAY_THRESHOLD` (50) ou si aucune édition n'est ouverte — un nombre de participants, jamais un compteur par sujet ; `Cache-Control: no-store`) |
 | `GET /api/editions/{date}` — public | Édition · `404 {"detail": "Édition introuvable."}` (permalien stable) · date mal formée `422` · `Cache-Control: public, max-age=30` |
 | `GET /api/editions?limit=30` — public | `limit` 1–100 · `{ "items": [ {"date", "published_at", "participants", "ai_participants", "topic_count"} ] }`, plus récentes d'abord · `Cache-Control: public, max-age=30` |
 

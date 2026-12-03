@@ -384,6 +384,16 @@ class CurrentEditionOut(BaseModel):
     edition: EditionOut | None
     next_close_at: datetime
     server_time: datetime
+    # Start of the "day" that ends at next_close_at (day_start_hour local time): before it, it is the "evening".
+    day_starts_at: datetime
+    # Citizens (AI users excluded) with a non-empty une for the open edition; None below the display threshold
+    # or while no edition is open.
+    composers: int | None = None
+
+
+class TopicArticlesOut(BaseModel):
+    topic_id: int
+    articles: list[SourceOut]  # every article of the topic, newest first
 
 
 class EditionSummary(BaseModel):

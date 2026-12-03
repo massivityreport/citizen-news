@@ -1,29 +1,27 @@
 import { Link } from "react-router-dom";
 import { useLogout, useMe } from "../api/hooks";
+import { LogoutIcon, UserIcon } from "./icons";
 import styles from "./Layout.module.css";
 
-export function AccountMenu() {
+/** Icône de l'en-tête : se connecter, ou se déconnecter (l'adresse du compte est dans le libellé et le menu). */
+export function AccountButton() {
   const me = useMe();
   const logout = useLogout();
 
-  if (me.isPending) return <div className={styles.account} aria-busy="true" />;
+  if (me.isPending) return <span className={styles.iconBtn} aria-busy="true" />;
 
   if (me.data) {
+    const label = `Se déconnecter (${me.data.email})`;
     return (
-      <div className={styles.account}>
-        <span className={styles.email} title={me.data.email}>
-          {me.data.email}
-        </span>
-        <button type="button" onClick={() => logout.mutate()} disabled={logout.isPending}>
-          Se déconnecter
-        </button>
-      </div>
+      <button type="button" className={styles.iconBtn} onClick={() => logout.mutate()} disabled={logout.isPending} aria-label={label}>
+        <LogoutIcon />
+      </button>
     );
   }
 
   return (
-    <div className={styles.account}>
-      <Link to="/connexion">Se connecter</Link>
-    </div>
+    <Link to="/connexion" className={styles.iconBtn} aria-label="Se connecter">
+      <UserIcon />
+    </Link>
   );
 }

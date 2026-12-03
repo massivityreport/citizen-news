@@ -64,6 +64,8 @@ services:
       RATE_LIMIT_ADMIN_LOGIN_PER_IP: ${RATE_LIMIT_ADMIN_LOGIN_PER_IP:-10}
       RATE_LIMIT_ADMIN_LOGIN_WINDOW_SECONDS: ${RATE_LIMIT_ADMIN_LOGIN_WINDOW_SECONDS:-900}
       LOGIN_TOKEN_TTL_MINUTES: ${LOGIN_TOKEN_TTL_MINUTES:-15}
+      DAY_START_HOUR: ${DAY_START_HOUR:-4}
+      COMPOSERS_DISPLAY_THRESHOLD: ${COMPOSERS_DISPLAY_THRESHOLD:-50}
       # Caddy appelle l'API directement et pose X-Forwarded-For = IP du client (il ignore celui envoyé par le client).
       TRUST_PROXY: "true"
       MAIL_BACKEND: smtp

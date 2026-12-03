@@ -43,6 +43,15 @@ def closing_time(edition_date: date, hour: int | None = None, tz_name: str | Non
     return local.astimezone(UTC)
 
 
+def day_start(closes_at: datetime) -> datetime:
+    """Start (UTC) of the "day" that ends at the closing `closes_at`: DAY_START_HOUR:00 local time, same local date.
+    Between the previous closing and this instant it is the "evening" (the published une is put forward)."""
+    settings = get_settings()
+    tz = ZoneInfo(settings.edition_timezone)
+    local = closes_at.astimezone(tz)
+    return datetime.combine(local.date(), time(settings.day_start_hour), tzinfo=tz).astimezone(UTC)
+
+
 def _today(now: datetime) -> date:
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
