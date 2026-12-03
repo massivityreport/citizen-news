@@ -2,11 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "../test/utils";
-import { res, stubFetch } from "../test/api-stub";
+import { res, stubFetch, type Handler } from "../test/api-stub";
+import { draftStore } from "../lib/draftStore";
 import type { CurrentEdition, Edition, EditionTopic } from "../api/types";
 
+// Journée : 11 h à Paris (10:00Z), clôture à 17 h (16:00Z), journée ouverte depuis 4 h (03:00Z).
 const NOW = "2026-11-27T10:00:00Z";
 const CLOSE = "2026-11-27T16:00:00Z";
+const DAY_START = "2026-11-27T03:00:00Z";
+// Soir : 21 h à Paris la veille.
+const EVENING = "2026-11-26T20:00:00Z";
 
 const topic = (over: Partial<EditionTopic> = {}): EditionTopic => ({
   rank: 1,
@@ -30,84 +35,179 @@ const edition = (over: Partial<Edition> = {}): Edition => ({
   published_at: "2026-11-26T16:00:00Z",
   ai_participants: 0,
   participants: 120,
-  topics: [topic(), topic({ rank: 2, topic_id: 7, title: "Budget", approvals: 1, proportion: 1 / 120, source_count: 1 })],
+  topics: [
+    topic(),
+    topic({ rank: 2, topic_id: 7, title: "Budget", summary: "Le texte est adopté.", approvals: 1, proportion: 1 / 120, source_count: 1 }),
+  ],
   ...over,
 });
 
-const current = (e: Edition | null, next = CLOSE, server = NOW): CurrentEdition => ({
+const day = (e: Edition | null, over: Partial<CurrentEdition> = {}): CurrentEdition => ({
   edition: e,
-  next_close_at: next,
-  server_time: server,
+  next_close_at: CLOSE,
+  server_time: NOW,
+  day_starts_at: DAY_START,
+  composers: null,
+  ...over,
 });
+const evening = (e: Edition | null): CurrentEdition => day(e, { server_time: EVENING });
 
-const stub = (body: CurrentEdition) =>
-  stubFetch({ "GET /api/me": () => res(401, {}), "GET /api/edition/current": () => res(200, body) });
+const stub = (body: CurrentEdition, routes: Record<string, Handler> = {}) =>
+  stubFetch({ "GET /api/me": () => res(401, {}), "GET /api/edition/current": () => res(200, body), ...routes });
 
+beforeEach(() => draftStore.clear());
 afterEach(() => vi.unstubAllGlobals());
 
-describe("Accueil : la une publiée", () => {
-  it("affiche publication, participants, lien permanent et les sujets", async () => {
-    stub(current(edition()));
+describe("Accueil, le soir : la une publiée façon journal", () => {
+  it("manchette : date, participants, partage ; titre du document", async () => {
+    stub(evening(edition()));
     renderApp("/");
-    expect(await screen.findByRole("heading", { level: 1, name: "La une citoyenne" })).toBeInTheDocument();
-    const articles = await screen.findAllByRole("article");
-    expect(articles).toHaveLength(2);
-    expect(screen.getByText(/Publiée le/)).toHaveTextContent(/26 novembre 2026 à \d{2}:\d{2}/);
-    expect(screen.getByText(/120 participants/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /\/une\/2026-11-26$/ })).toHaveAttribute("href", "/une/2026-11-26");
+    const h1 = await screen.findByRole("heading", { level: 1 });
+    expect(h1).toHaveTextContent(/^La une citoyennejeudi 26 novembre 2026$/);
+    expect(screen.getByText(/Choisie par/)).toHaveTextContent("Choisie par 120 participants · publiée à 17 h");
+    expect(screen.getByRole("button", { name: "Partager cette une" })).toBeInTheDocument();
     expect(document.title).toBe("La une citoyenne du 26 novembre 2026 — Citizen News");
-    // titres : h1 puis h2 par sujet
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Pénurie de médecins", "Budget"]);
   });
 
-  it("une carte : rang, résumé, proportion, médias, articles, approbations, sources", async () => {
-    stub(current(edition()));
+  it("sujet n° 1 en grand : part des unes, chapeau, médias et articles, lien vers sa page", async () => {
+    stub(evening(edition()));
     renderApp("/");
-    const card = await screen.findByRole("article", { name: "Pénurie de médecins" });
-    expect(within(card).getByText("Sujet n° 1")).toBeInTheDocument();
-    expect(within(card).getByText("Des délais de trois mois.")).toBeInTheDocument();
-    expect(within(card).getByText("67 % des unes")).toBeInTheDocument();
-    expect(within(card).getByText(/80 approbations/)).toBeInTheDocument();
-    expect(within(card).getByText(/5 médias · 9 articles/)).toBeInTheDocument();
-    expect(within(card).getByRole("link", { name: /Le Monde/ })).toHaveAttribute("href", "https://example.org/a");
-    expect(within(card).queryByRole("link", { name: /Piégé/ })).toBeNull();
-    const second = screen.getByRole("article", { name: "Budget" });
-    expect(within(second).getByText(/1 média · /)).toBeInTheDocument();
-    expect(within(second).getByText(/1 approbation$/)).toBeInTheDocument();
+    const lead = await screen.findByRole("article", { name: "Pénurie de médecins" });
+    expect(within(lead).getByText("Sujet n° 1")).toBeInTheDocument();
+    expect(within(lead).getByText("Dans 67 % des unes")).toBeInTheDocument();
+    expect(within(lead).getByText("Des délais de trois mois.")).toBeInTheDocument();
+    expect(within(lead).getByRole("link", { name: "Pénurie de médecins" })).toHaveAttribute("href", "/une/2026-11-26/1");
+    expect(within(lead).getByRole("link", { name: "5 médias · 9 articles" })).toHaveAttribute("href", "/une/2026-11-26/1");
+    // les sources sont sur la page du sujet, plus sur la carte
+    expect(within(lead).queryByRole("link", { name: /Le Monde/ })).toBeNull();
+  });
+
+  it("les suivants en miniatures, chapeau compris", async () => {
+    stub(evening(edition()));
+    renderApp("/");
+    const mini = await screen.findByRole("article", { name: "Budget" });
+    expect(within(mini).getByText("Sujet n° 2")).toBeInTheDocument();
+    expect(within(mini).getByText(/1 média$/)).toHaveTextContent("1 % des unes · 1 média");
+    expect(within(mini).getByText("Le texte est adopté.")).toBeInTheDocument();
+    expect(within(mini).getByRole("link", { name: "Budget" })).toHaveAttribute("href", "/une/2026-11-26/2");
   });
 
   it("image en hotlink sans referrer, retirée proprement si elle ne charge pas", async () => {
-    stub(current(edition({ topics: [topic({ image_url: "https://img.example.org/a.jpg" }), topic({ rank: 2 })] })));
+    stub(evening(edition({ topics: [topic({ image_url: "https://img.example.org/a.jpg" }), topic({ rank: 2, title: "Budget" })] })));
     renderApp("/");
-    const card = (await screen.findAllByRole("article"))[0];
+    const card = await screen.findByRole("article", { name: "Pénurie de médecins" });
     const img = within(card).getByRole("img", { name: "Illustration : Pénurie de médecins" });
     expect(img).toHaveAttribute("referrerpolicy", "no-referrer");
-    expect(within(screen.getAllByRole("article")[1]).queryByRole("img")).toBeNull();
+    expect(within(screen.getByRole("article", { name: "Budget" })).queryByRole("img")).toBeNull();
     fireEvent.error(img);
     expect(within(card).queryByRole("img")).toBeNull();
-    expect(within(card).getByRole("heading", { name: "Pénurie de médecins" })).toBeInTheDocument();
   });
 
-  it("bouton principal « Composer ma une » vers /composer", async () => {
-    stub(current(edition()));
+  it("la une de demain reste accessible, en retrait ; pas d'appel à composer en tête", async () => {
+    stub(evening(edition()));
     renderApp("/");
-    const links = await screen.findAllByRole("link", { name: "Composer ma une" });
-    expect(links.every((l) => l.getAttribute("href") === "/composer")).toBe(true);
-  });
-
-  it("édition null : message de première une et compte à rebours", async () => {
-    stub(current(null));
-    renderApp("/");
-    expect(await screen.findByText(/^La première une sera publiée à \d{2}:\d{2}\.$/)).toBeInTheDocument();
-    expect(screen.getByTestId("countdown")).toBeInTheDocument();
-    expect(screen.queryByRole("article")).toBeNull();
+    const aside = await screen.findByRole("complementary", { name: "La une de demain" });
+    expect(within(aside).getByRole("link", { name: "Composer celle de demain" })).toHaveAttribute("href", "/composer");
+    expect(screen.queryByTestId("countdown")).toBeNull();
+    expect(screen.queryByTestId("fixed-cta")).toBeNull();
   });
 
   it("édition sans sujet : message honnête", async () => {
-    stub(current(edition({ participants: 0, topics: [] })));
+    stub(evening(edition({ participants: 0, topics: [] })));
     renderApp("/");
     expect(await screen.findByText(/Personne n’a encore composé de une/)).toBeInTheDocument();
     expect(screen.getByText(/0 participant\b/)).toBeInTheDocument();
+    expect(screen.queryByRole("article")).toBeNull();
+  });
+
+  it("connecté·e : mon retour personnel et mes sujets marqués", async () => {
+    stubFetch({
+      "GET /api/me": () => res(200, { email: "a@b.fr" }),
+      "GET /api/me/une": () => res(200, { edition_date: "2026-11-27", closes_at: CLOSE, open: true, topic_ids: [] }),
+      "GET /api/edition/current": () => res(200, evening(edition())),
+      "GET /api/me/unes": () =>
+        res(200, {
+          items: [
+            { edition_date: "2026-11-26", published: true, participants: 120, topics: [
+              { topic_id: 12, title: "Pénurie de médecins", rank: 1 },
+              { topic_id: 99, title: "Autre", rank: null },
+            ] },
+          ],
+          next_before: null,
+        }),
+    });
+    renderApp("/");
+    const score = await screen.findByTestId("my-score");
+    expect(score).toHaveTextContent("1 sur 2 de vos sujets est à la une.");
+    expect(within(screen.getByRole("article", { name: "Pénurie de médecins" })).getByText("dans la vôtre")).toBeInTheDocument();
+    expect(within(screen.getByRole("article", { name: "Budget" })).queryByText("dans la vôtre")).toBeNull();
+  });
+});
+
+describe("Accueil, la journée : on pousse la composition", () => {
+  it("compte à rebours, ma une vide, appel à composer", async () => {
+    stub(day(edition()));
+    renderApp("/");
+    expect(await screen.findByRole("heading", { level: 1, name: "La une de ce soir se compose maintenant" })).toBeInTheDocument();
+    expect(screen.getByTestId("countdown")).toHaveTextContent(/^(6 h 00|5 h 59) min$/); // horloge réelle
+    expect(screen.getByText("avant la publication de 17 h")).toBeInTheDocument();
+    expect(screen.getByText("Votre une est vide.")).toBeInTheDocument();
+    const cta = screen.getByRole("link", { name: "Composer ma une" });
+    expect(cta).toHaveAttribute("href", "/composer");
+    expect(document.title).toBe("La une citoyenne — Citizen News");
+  });
+
+  it("brouillon commencé : places restantes, « Continuer ma une »", async () => {
+    draftStore.set({ editionDate: "2026-11-27", ids: [1, 2, 3] });
+    stub(day(edition()));
+    renderApp("/");
+    expect(await screen.findByText("Votre une : 3 sujets sur 10.")).toBeInTheDocument();
+    expect(screen.getByText("Il vous reste 7 places.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Continuer ma une" })).toHaveAttribute("href", "/composer");
+  });
+
+  it("un brouillon d'une autre édition ne compte pas", async () => {
+    draftStore.set({ editionDate: "2026-11-20", ids: [1, 2] });
+    stub(day(edition()));
+    renderApp("/");
+    expect(await screen.findByText("Votre une est vide.")).toBeInTheDocument();
+  });
+
+  it("nombre de citoyens qui ont composé : seulement s'il est donné (au-dessus du seuil)", async () => {
+    stub(day(edition(), { composers: 412 }));
+    renderApp("/");
+    expect(await screen.findByText("412 citoyens ont déjà composé leur une aujourd’hui")).toBeInTheDocument();
+  });
+
+  it("sous le seuil : rien", async () => {
+    stub(day(edition()));
+    renderApp("/");
+    await screen.findByTestId("countdown");
+    expect(screen.queryByText(/déjà composé/)).toBeNull();
+  });
+
+  it("la une d'hier soir en miniatures (3 au plus), puis un lien vers toute la une", async () => {
+    const topics = Array.from({ length: 5 }, (_, i) => topic({ rank: i + 1, topic_id: 10 + i, title: `Sujet ${i + 1}` }));
+    stub(day(edition({ topics })));
+    renderApp("/");
+    const section = await screen.findByRole("region", { name: "La une d’hier soir" });
+    expect(within(section).getAllByRole("article").map((a) => a.getAttribute("aria-labelledby") && a.textContent?.slice(0, 1))).toHaveLength(3);
+    expect(within(section).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Sujet 1", "Sujet 2", "Sujet 3"]);
+    expect(within(section).getAllByText("Des délais de trois mois.")).toHaveLength(3);
+    expect(within(section).getByRole("link", { name: "Voir les 5 sujets" })).toHaveAttribute("href", "/une/2026-11-26");
+  });
+
+  it("une plus ancienne qu'hier : « La dernière une »", async () => {
+    stub(day(edition({ date: "2026-11-20" })));
+    renderApp("/");
+    expect(await screen.findByRole("region", { name: "La dernière une" })).toBeInTheDocument();
+  });
+
+  it("aucune édition encore : la première paraîtra à 17 h", async () => {
+    stub(day(null));
+    renderApp("/");
+    expect(await screen.findByText("La première une sera publiée à 17 h.")).toBeInTheDocument();
     expect(screen.queryByRole("article")).toBeNull();
   });
 
@@ -115,7 +215,7 @@ describe("Accueil : la une publiée", () => {
     let calls = 0;
     stubFetch({
       "GET /api/me": () => res(401, {}),
-      "GET /api/edition/current": () => (++calls === 1 ? res(500, {}) : res(200, current(edition()))),
+      "GET /api/edition/current": () => (++calls === 1 ? res(500, {}) : res(200, evening(edition()))),
     });
     renderApp("/");
     expect(await screen.findByRole("alert")).toHaveTextContent(/Impossible de charger/);
@@ -124,7 +224,7 @@ describe("Accueil : la une publiée", () => {
   });
 });
 
-describe("Compte à rebours", () => {
+describe("Compte à rebours de la journée", () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now: new Date(NOW) }));
   afterEach(() => vi.useRealTimers());
 
@@ -135,38 +235,40 @@ describe("Compte à rebours", () => {
     await vi.waitFor(() => expect(screen.getByTestId("countdown")).toBeInTheDocument());
   }
 
-  it("décompte à la seconde", async () => {
-    await load(current(edition()));
-    expect(screen.getByTestId("countdown")).toHaveTextContent("6 h 00 min 00 s");
-    act(() => vi.advanceTimersByTime(1000));
-    expect(screen.getByTestId("countdown")).toHaveTextContent("5 h 59 min 59 s");
-    act(() => vi.advanceTimersByTime(59 * 60_000));
-    expect(screen.getByTestId("countdown")).toHaveTextContent("5 h 00 min 59 s");
+  it("sans les secondes au-delà d'une heure, à la seconde ensuite", async () => {
+    await load(day(edition(), { next_close_at: "2026-11-27T11:00:30Z" }));
+    expect(screen.getByTestId("countdown")).toHaveTextContent("1 h 00 min");
+    act(() => vi.advanceTimersByTime(31_000));
+    expect(screen.getByTestId("countdown")).toHaveTextContent("59 min 59 s");
   });
 
   it("corrige le décalage entre l'horloge du lecteur et server_time", async () => {
     // le lecteur retarde de 1 h : le serveur dit 10:00, l'appareil 09:00
     vi.setSystemTime(new Date("2026-11-27T09:00:00Z"));
-    await load(current(edition(), CLOSE, NOW));
+    await load(day(edition()));
     expect(screen.getByTestId("countdown")).toHaveTextContent("6 h 00 min");
   });
 
-  it("édition null : le compte à rebours part de server_time", async () => {
-    await load(current(null));
-    expect(screen.getByTestId("countdown")).toHaveTextContent("6 h 00 min 00 s");
-  });
-
   it("n'est pas une zone live (pas d'annonce chaque seconde) et expose un nom", async () => {
-    await load(current(edition()));
+    await load(day(edition()));
     const timer = screen.getByRole("timer");
     expect(timer).not.toHaveAttribute("aria-live", "assertive");
-    expect(timer).toHaveAccessibleName("Temps restant avant la prochaine une");
+    expect(timer).toHaveAccessibleName("Temps restant avant la publication de 17 h");
     expect(document.querySelector("[aria-live]")).toBeNull();
   });
 
   it("à l'heure dite : « Publication en cours… »", async () => {
-    await load(current(edition(), "2026-11-27T10:00:02Z"));
+    await load(day(edition(), { next_close_at: "2026-11-27T10:00:02Z" }));
     act(() => vi.advanceTimersByTime(3000));
     expect(screen.getByText("Publication en cours…")).toBeInTheDocument();
+  });
+
+  it("4 h : le soir bascule en journée sans recharger", async () => {
+    vi.setSystemTime(new Date("2026-11-27T02:59:50Z"));
+    stub(day(edition(), { server_time: "2026-11-27T02:59:50Z" }));
+    renderApp("/");
+    await vi.waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/La une citoyenne/));
+    act(() => vi.advanceTimersByTime(15_000));
+    expect(screen.getByRole("heading", { level: 1, name: "La une de ce soir se compose maintenant" })).toBeInTheDocument();
   });
 });

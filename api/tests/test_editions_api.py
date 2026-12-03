@@ -46,7 +46,13 @@ def test_current_is_null_before_the_first_edition(client):
     client.app.dependency_overrides[clock] = lambda: BEFORE
     r = client.get("/api/edition/current")
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
-    assert r.json() == {"edition": None, "next_close_at": "2026-11-27T16:00:00Z", "server_time": "2026-11-27T10:00:00Z"}
+    assert r.json() == {
+        "edition": None,
+        "next_close_at": "2026-11-27T16:00:00Z",
+        "server_time": "2026-11-27T10:00:00Z",
+        "day_starts_at": "2026-11-27T03:00:00Z",  # 04:00 Paris, winter
+        "composers": None,  # 0 citizens, below the threshold
+    }
 
 
 def test_current_edition_format(published, day_une):

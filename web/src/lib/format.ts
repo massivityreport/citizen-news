@@ -170,3 +170,16 @@ export function formatParisDateTime(iso: string): string {
   if (!p) return "";
   return `${ordinalDay(p.day)} ${p.month} à ${formatParisHour(iso)}`;
 }
+
+/** Temps restant sans les secondes au-delà d'une heure : « 5 h 47 min », « 12 min 05 s », « 9 s ». `short` : « 5 h 47 », « 12 min », « < 1 min ». */
+export function formatRemaining(ms: number, short = false): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (short) {
+    if (h > 0) return `${h} h ${pad(m)}`;
+    return m > 0 ? `${m} min` : "< 1 min";
+  }
+  return h > 0 ? `${h} h ${pad(m)} min` : formatCountdown(ms);
+}

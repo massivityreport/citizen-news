@@ -70,6 +70,19 @@ export function installMocks() {
       return found ? json(200, found) : json(404, { detail: "Édition introuvable." });
     }
 
+    const articlesOf = /^GET \/topics\/(\d+)\/articles$/.exec(route);
+    if (articlesOf) {
+      // Tous les articles du sujet : les sources figées, chacune déclinée en deux articles du même média.
+      const id = Number(articlesOf[1]);
+      const t = editions.flatMap((e) => e.topics).find((x) => x.topic_id === id);
+      if (!t) return json(404, { detail: "Sujet introuvable." });
+      const articles = t.sources.flatMap((src, i) => [
+        src,
+        { ...src, url: `${src.url}#suite`, title: `${src.title} (suite)`, published_at: new Date(Date.now() - (i + 5) * 3_600_000).toISOString() },
+      ]);
+      return json(200, { topic_id: id, articles });
+    }
+
     switch (route) {
       case "GET /admin/me":
         return json(200, { authenticated: true });
@@ -119,12 +132,17 @@ export function installMocks() {
         });
       }
       case "GET /edition/current": {
-        // Fermeture dans 2 h : le compte à rebours bouge sous les yeux. ?mock=vide : aucune édition publiée.
-        const none = new URLSearchParams(window.location.search).get("mock") === "vide";
+        // Fermeture dans 2 h : le compte à rebours bouge sous les yeux. ?mock=vide : aucune édition publiée ;
+        // ?mock=soir : le soir (la une publiée en avant, journée suivante dans 6 h).
+        const mode = new URLSearchParams(window.location.search).get("mock");
+        const evening = mode === "soir";
+        const close = Date.now() + (evening ? 19 : 2) * 3_600_000;
         return json(200, {
-          edition: none ? null : editions[0],
-          next_close_at: new Date(Date.now() + 2 * 3_600_000).toISOString(),
+          edition: mode === "vide" ? null : editions[0],
+          next_close_at: new Date(close).toISOString(),
           server_time: new Date().toISOString(),
+          day_starts_at: new Date(close - 13 * 3_600_000).toISOString(),
+          composers: evening ? null : 412,
         });
       }
       case "GET /editions": {

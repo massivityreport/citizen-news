@@ -22,16 +22,21 @@ async function openForm() {
   await userEvent.click(within(tab).getByRole("button", { name: "Votre avis" }));
 }
 const dialog = () => screen.findByRole("dialog", { name: "Votre avis" });
+/** « Votre avis » depuis le menu sandwich (il n'est plus dans l'en-tête). */
+async function openFromMenu() {
+  await userEvent.click(await screen.findByRole("button", { name: "Ouvrir le menu" }));
+  await userEvent.click(within(screen.getByRole("navigation", { name: "Menu" })).getByRole("button", { name: "Votre avis" }));
+}
 
-describe("onglet et lien d'en-tête", () => {
+describe("onglet et entrée du menu", () => {
   beforeEach(() => {
     setup(null);
   });
 
-  it("affiche l'onglet sur les pages publiques et le lien dans l'en-tête", async () => {
+  it("affiche l'onglet sur les pages publiques, pas de lien dans l'en-tête", async () => {
     renderApp("/archives");
     expect(await screen.findByTestId("feedback-tab")).toBeInTheDocument();
-    expect(within(screen.getByRole("banner")).getByRole("button", { name: "Votre avis" })).toBeInTheDocument();
+    expect(within(screen.getByRole("banner")).queryByRole("button", { name: "Votre avis" })).toBeNull();
   });
 
   it("n'apparaît pas dans le backoffice", async () => {
@@ -41,27 +46,20 @@ describe("onglet et lien d'en-tête", () => {
     expect(screen.queryByRole("button", { name: "Votre avis" })).toBeNull();
   });
 
-  it("la croix masque l'onglet pour la visite, le lien d'en-tête reste", async () => {
+  it("la croix masque l'onglet pour la visite", async () => {
     renderApp("/archives");
     await userEvent.click(await screen.findByRole("button", { name: "Masquer l'onglet Votre avis" }));
     expect(screen.queryByTestId("feedback-tab")).toBeNull();
     expect(window.sessionStorage.getItem("cn.feedbackTabHidden")).toBe("1");
-    expect(within(screen.getByRole("banner")).getByRole("button", { name: "Votre avis" })).toBeInTheDocument();
   });
 
-  it("reste masqué si la visite l'a déjà masqué, et le lien ouvre quand même le formulaire", async () => {
+  it("reste masqué si la visite l'a déjà masqué, et le menu ouvre quand même le formulaire", async () => {
     window.sessionStorage.setItem("cn.feedbackTabHidden", "1");
     renderApp("/archives");
     await screen.findByRole("banner");
     expect(screen.queryByTestId("feedback-tab")).toBeNull();
-    await userEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Votre avis" }));
+    await openFromMenu();
     expect(await dialog()).toBeInTheDocument();
-  });
-
-  it("garde le bouton fixe « Composer ma une » à sa place", async () => {
-    renderApp("/archives");
-    await screen.findByTestId("feedback-tab");
-    expect(document.querySelector("[data-testid='fixed-cta']")).not.toBeNull();
   });
 });
 
@@ -226,7 +224,7 @@ describe("parcours récent", () => {
     await openForm();
     await dialog();
     await userEvent.keyboard("{Escape}");
-    await userEvent.click(within(screen.getByRole("banner")).getByRole("button", { name: "Votre avis" }));
+    await openFromMenu();
     await userEvent.click(within(await dialog()).getByRole("button", { name: "Annuler" }));
     const sent = fetchMock.mock.calls.filter(([, i]) => i?.method && i.method !== "GET");
     expect(sent).toEqual([]);

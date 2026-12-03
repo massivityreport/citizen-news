@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
+import { ShareIcon } from "./icons";
 import styles from "./Edition.module.css";
 
 type Feedback = "copied" | "shared" | "failed" | null;
 
-/** Web Share API si disponible, sinon copie du lien dans le presse-papiers ; retour visuel et vocal (role="status"). */
-export function ShareButton({ url, title }: { url: string; title: string }) {
+/**
+ * Web Share API si disponible, sinon copie du lien dans le presse-papiers ; retour visuel et vocal (role="status").
+ * `compact` : bouton rond à icône (manchette), le libellé reste lu par les lecteurs d'écran.
+ */
+export function ShareButton({ url, title, label = "Partager cette une", compact = false }: { url: string; title: string; label?: string; compact?: boolean }) {
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   useEffect(() => {
@@ -33,10 +37,16 @@ export function ShareButton({ url, title }: { url: string; title: string }) {
   }
 
   return (
-    <span className={styles.share}>
-      <button type="button" className={styles.btnSecondary} onClick={() => void share()}>
-        Partager cette une
-      </button>
+    <span className={compact ? styles.shareCompact : styles.share}>
+      {compact ? (
+        <button type="button" className={styles.roundBtn} onClick={() => void share()} aria-label={label} title={label}>
+          <ShareIcon size={20} />
+        </button>
+      ) : (
+        <button type="button" className={styles.btnSecondary} onClick={() => void share()}>
+          {label}
+        </button>
+      )}
       <span role="status" className={styles.shareFeedback}>
         {feedback === "copied" && "Lien copié ✓"}
         {feedback === "shared" && "Merci d’avoir partagé ✓"}

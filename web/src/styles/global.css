@@ -15,6 +15,10 @@
   --c-danger: #b42318;
   --c-danger-bg: #fde7e4;
   --c-danger-text: #8a1c12;
+  --c-rule: #e6e1d5;
+  --c-track: #ece8dd;
+  --c-text-soft: #2b3445;
+  --f-serif: "Source Serif 4", "Source Serif Pro", Georgia, Cambria, "Times New Roman", serif;
   --radius: 10px;
   --gutter: 1rem;
   --maxw: 60rem;

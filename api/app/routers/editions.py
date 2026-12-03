@@ -10,7 +10,7 @@ from app.db import get_session
 from app.deps import clock
 from app.schemas import CurrentEditionOut, EditionList, EditionOut
 from app.services import editions
-from app.services.edition_calendar import next_close_at
+from app.services.edition_calendar import day_start, next_close_at
 
 router = APIRouter()
 SHORT_CACHE = "public, max-age=30"
@@ -19,7 +19,14 @@ SHORT_CACHE = "public, max-age=30"
 @router.get("/edition/current", response_model=CurrentEditionOut)
 def current(response: Response, db: Session = Depends(get_session), now: datetime = Depends(clock)) -> CurrentEditionOut:
     response.headers["Cache-Control"] = "no-store"  # the front polls it around the closing
-    return CurrentEditionOut(edition=editions.latest_edition(db), next_close_at=next_close_at(now), server_time=now)
+    closes_at = next_close_at(now)
+    return CurrentEditionOut(
+        edition=editions.latest_edition(db),
+        next_close_at=closes_at,
+        server_time=now,
+        day_starts_at=day_start(closes_at),
+        composers=editions.composers(db, now),
+    )
 
 
 @router.get("/editions/{day}", response_model=EditionOut)

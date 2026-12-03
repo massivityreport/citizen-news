@@ -37,14 +37,9 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Lien « Votre avis » de l'en-tête : toujours disponible. */
-export function FeedbackLink() {
-  const open = useContext(FeedbackContext);
-  return (
-    <button type="button" className={styles.link} onClick={open}>
-      Votre avis
-    </button>
-  );
+/** Ouvre le formulaire « Votre avis » (entrée du menu, onglet). */
+export function useOpenFeedback(): () => void {
+  return useContext(FeedbackContext);
 }
 
 /** Onglet fixé au bord droit, à mi-hauteur ; la croix le masque pour la durée de la visite. */

@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     # Edition calendar: the collective une closes every day at `edition_hour`:00 local time (see services/edition_calendar.py).
     edition_hour: int = Field(17, ge=0, le=23)
     edition_timezone: str = "Europe/Paris"
+    # The "day" (composition put forward on the home page) starts at `day_start_hour`:00 local time and ends at the
+    # closing; from the closing to that hour it is the "evening" (the published une is put forward).
+    day_start_hour: int = Field(4, ge=0, le=23)
+    # "N citoyens ont déjà composé" is shown only from this many citizens (AI users excluded) with a non-empty une.
+    composers_display_threshold: int = Field(50, ge=0)
     # A topic is in the daily pool when one of its articles is newer than this (independent of the clustering window).
     pool_window_hours: int = Field(24, ge=1, le=24 * 30)
     # Allows `python -m app.cli seed-demo` (fictional media and topics). Development only: refused with COOKIE_SECURE=true.
@@ -95,6 +100,12 @@ class Settings(BaseSettings):
         except (ZoneInfoNotFoundError, ValueError):
             raise ValueError(f"EDITION_TIMEZONE inconnu : {value!r} (ex. Europe/Paris)")
         return value
+
+    @model_validator(mode="after")
+    def _day_starts_before_closing(self):
+        if self.day_start_hour >= self.edition_hour:
+            raise ValueError("DAY_START_HOUR must be before EDITION_HOUR (the day ends at the closing)")
+        return self
 
     @model_validator(mode="after")
     def _smtp_needs_host(self):

@@ -2,39 +2,58 @@
 
 .skip { position: absolute; left: -999px; top: 0; background: var(--c-accent); color: var(--c-on-accent); padding: .5rem 1rem; z-index: 100; }
 .skip:focus { left: 0; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.header { background: var(--c-primary); color: var(--c-on-primary); }
-.bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: .6rem; }
-.brand { font-weight: 800; font-size: 1.15rem; text-decoration: none; letter-spacing: .01em; }
+/* En-tête compact : logo + icônes (compte, menu), puis trois onglets. ~92 px sur téléphone. */
+.header { position: relative; z-index: 60; background: var(--c-primary); color: var(--c-on-primary); }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: .5rem; height: 3.25rem; padding-right: .25rem; }
+.brand { font-family: var(--f-serif); font-weight: 800; font-size: 1.4rem; letter-spacing: -.01em; text-decoration: none; color: var(--c-on-primary); white-space: nowrap; }
+.barActions { display: flex; align-items: center; }
 
-.barActions { display: flex; align-items: center; gap: .6rem; min-width: 0; }
-.account { display: flex; align-items: center; gap: .6rem; font-size: .9rem; min-height: 2.25rem; min-width: 0; }
-.account a, .account button { color: var(--c-on-primary); background: transparent; border: 1px solid rgb(255 255 255 / .6); border-radius: 999px; padding: .3rem .8rem; text-decoration: none; }
-.account a:hover, .account button:hover { background: rgb(255 255 255 / .12); }
-.email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 12rem; }
+.iconBtn { width: 2.75rem; height: 2.75rem; display: inline-flex; align-items: center; justify-content: center; color: var(--c-on-primary); background: transparent; border: 0; padding: 0; border-radius: 999px; text-decoration: none; }
+.iconBtn:hover { background: rgb(255 255 255 / .12); }
+.iconBtn:disabled { opacity: .6; }
 
-.nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; column-gap: .25rem; }
-.nav a { display: block; padding: .5rem .6rem; font-size: .9rem; color: var(--c-on-primary); text-decoration: none; border-bottom: 3px solid transparent; }
-.nav a:hover { background: rgb(255 255 255 / .1); }
-.nav a[aria-current="page"] { border-bottom-color: var(--c-accent); font-weight: 700; }
+.tabs ul { list-style: none; margin: 0; padding: 0; display: flex; gap: 1.1rem; height: 2.5rem; overflow-x: auto; scrollbar-width: none; }
+.tabs li { display: flex; flex: none; }
+.tabs a { display: flex; align-items: center; gap: .35rem; font-size: .95rem; color: var(--c-on-primary); text-decoration: none; border-bottom: 3px solid transparent; white-space: nowrap; opacity: .88; }
+.tabs a:hover { opacity: 1; }
+.tabs a[aria-current="page"] { border-bottom-color: var(--c-accent); font-weight: 700; opacity: 1; }
+.badge { font-size: .72rem; font-weight: 800; background: var(--c-accent); color: var(--c-on-accent); border-radius: 999px; padding: .05rem .4rem; line-height: 1.4; }
 
-.main { flex: 1; padding-block: 1.5rem 6rem; }
+/* Menu sandwich : panneau sous l'en-tête, au-dessus d'un fond qui le ferme. */
+.menuBackdrop { position: fixed; inset: 0; z-index: -1; background: rgb(20 33 61 / .45); }
+.menu { position: absolute; left: 0; right: 0; top: 100%; background: var(--c-bg); color: var(--c-text); box-shadow: 0 12px 24px rgb(0 0 0 / .2); max-height: calc(100dvh - 5.75rem); overflow-y: auto; padding-bottom: 1.25rem; }
+.menuList { list-style: none; margin: 0; padding: .25rem 0 0; }
+.menuList li { border-bottom: 1px solid var(--c-rule); }
+.menuList a, .menuList button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 3.4rem; font-family: var(--f-serif); font-size: 1.2rem; font-weight: 700; color: var(--c-text); text-decoration: none; background: transparent; border: 0; padding: 0; text-align: left; }
+.menuAccount { margin-top: 1.25rem; padding: .9rem 1rem; background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.menuAccount p { margin: 0; min-width: 0; flex: 1 1 12rem; font-size: .95rem; display: flex; flex-direction: column; }
+.menuAccountLabel { font-size: .8rem; color: var(--c-muted); }
+.email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.outlineBtn { flex: none; display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: 0 .9rem; border: 2px solid var(--c-primary); border-radius: 999px; background: var(--c-surface); color: var(--c-primary); font: inherit; font-weight: 700; font-size: .9rem; text-decoration: none; }
+
+.main { flex: 1; padding-block: 1rem 6rem; }
 .footer { padding-block: 1rem 5.5rem; color: var(--c-muted); font-size: .85rem; }
 
-/* Bouton fixe : mobile uniquement (la nav suffit sur grand écran). */
-.fixedCta {
+/* Barre de la journée : fixe en bas, téléphone uniquement. */
+.dayBar {
   position: fixed; z-index: 50;
-  left: var(--gutter); right: var(--gutter);
+  left: .75rem; right: .75rem;
   bottom: calc(.75rem + env(safe-area-inset-bottom));
-  text-align: center; text-decoration: none; font-weight: 700;
-  background: var(--c-accent); color: var(--c-on-accent);
-  padding: .9rem 1rem; border-radius: 999px;
-  box-shadow: 0 4px 14px rgb(0 0 0 / .25);
+  display: flex; align-items: center; justify-content: space-between; gap: .6rem;
+  min-height: 3.4rem; padding: 0 .5rem 0 1.1rem;
+  background: var(--c-primary); color: var(--c-on-primary); text-decoration: none;
+  border-radius: 999px; box-shadow: 0 6px 18px rgb(20 33 61 / .3);
 }
+.dayBarInfo { font-size: .9rem; font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dayBarCta { flex: none; background: var(--c-accent); color: var(--c-on-accent); font-weight: 800; font-size: .9rem; padding: .6rem 1rem; border-radius: 999px; }
 
 @media (min-width: 48rem) {
-  .fixedCta { display: none; }
-  .main { padding-bottom: 3rem; }
+  .dayBar { display: none; }
+  .main { padding-block: 1.5rem 3rem; }
   .footer { padding-bottom: 1.5rem; }
+  .tabs ul { gap: 1.5rem; }
+  .menu { left: auto; width: 24rem; border-radius: 0 0 0 var(--radius); }
   h1 { font-size: 2rem; }
 }

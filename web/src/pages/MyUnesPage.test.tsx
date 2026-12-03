@@ -85,9 +85,10 @@ describe("Mes unes", () => {
     expect(within(nav).queryByRole("link", { name: "Mes unes" })).not.toBeInTheDocument();
   });
 
-  it("connecté·e : le lien « Mes unes » est dans la navigation", async () => {
+  it("connecté·e : le lien « Mes unes » est dans le menu", async () => {
     mount({ "GET /api/me/unes": () => res(200, { items: [], next_before: null }) });
-    const nav = screen.getByRole("navigation", { name: "Navigation principale" });
+    await userEvent.click(screen.getByRole("button", { name: "Ouvrir le menu" }));
+    const nav = screen.getByRole("navigation", { name: "Menu" });
     expect(await within(nav).findByRole("link", { name: "Mes unes" })).toHaveAttribute("href", "/mes-unes");
   });
 });

@@ -51,6 +51,8 @@ services:
       POOL_WINDOW_HOURS: ${POOL_WINDOW_HOURS:-24}
       RATE_LIMIT_UNE_WRITES_PER_ACCOUNT: ${RATE_LIMIT_UNE_WRITES_PER_ACCOUNT:-60}
       RATE_LIMIT_UNE_WINDOW_SECONDS: ${RATE_LIMIT_UNE_WINDOW_SECONDS:-60}
+      DAY_START_HOUR: ${DAY_START_HOUR:-4}
+      COMPOSERS_DISPLAY_THRESHOLD: ${COMPOSERS_DISPLAY_THRESHOLD:-50}
       DEMO_SEED: ${DEMO_SEED:-false}
     ports:
       # Local seulement par défaut : avec TRUST_PROXY=true, un hôte qui joindrait ce port pourrait forger

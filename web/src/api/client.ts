@@ -10,6 +10,7 @@ import type {
   AiUsers,
   ArchivedUnePage,
   CurrentEdition,
+  TopicArticles,
   Edition,
   EditionSummary,
   FeedbackInput,
@@ -112,6 +113,7 @@ export const api = {
 
   aiUsers: () => request<AiUsers>("/ia"),
 
+  topicArticles: (id: number) => request<TopicArticles>(`/topics/${id}/articles`),
   pool: (tab: PoolTab, seed?: string) => request<Pool>(`/topics/pool${query({ tab, seed: seed ?? "" })}`),
 
   une: () => request<Une>("/me/une"),
