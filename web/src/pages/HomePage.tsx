@@ -3,7 +3,8 @@ import { useCurrentEdition } from "../api/hooks";
 import type { CurrentEdition } from "../api/types";
 import { EditionView } from "../components/EditionView";
 import { EditionSkeleton, LoadError } from "../components/EditionStates";
-import { ArrowRight } from "../components/icons";
+import { ArrowRight, BellIcon } from "../components/icons";
+import { useOpenNotifications, usePushAvailable, usePushPrefs } from "../components/Notifications";
 import { useCountdown } from "../components/useCountdown";
 import { usePageTitle } from "../components/usePageTitle";
 import { useMyScore, usePhase, useUneCount } from "../lib/cycle";
@@ -49,6 +50,7 @@ export default function HomePage() {
   return (
     <section>
       <DayHero data={data} receivedAt={dataUpdatedAt} h1Ref={h1} />
+      <ReminderRow />
       {edition ? (
         <div className={styles.dayUne}>
           <EditionView edition={edition} score={score} titleLevel={2} />
@@ -121,15 +123,47 @@ function DayHero({ data, receivedAt, h1Ref }: { data: CurrentEdition; receivedAt
   );
 }
 
+/** Journée : le rappel quotidien (s'il est réglé), ou la proposition d'en recevoir un. */
+function ReminderRow() {
+  const available = usePushAvailable();
+  const prefs = usePushPrefs();
+  const open = useOpenNotifications();
+  if (!available) return null;
+  const hour = prefs?.reminder_hour ?? null;
+  return (
+    <button type="button" className={styles.reminderRow} onClick={() => open("reminder")}>
+      <BellIcon size={18} />
+      <span>
+        {hour !== null ? (
+          <>
+            Rappel à <strong>{hour} h</strong> si votre une n’est pas complète
+          </>
+        ) : (
+          "Recevoir un rappel pour composer"
+        )}
+      </span>
+      <span className={styles.reminderAction}>{hour !== null ? "Modifier" : "Choisir l’heure"}</span>
+    </button>
+  );
+}
+
 /** Le soir : la une de demain est déjà ouverte, mais en retrait. */
 function Tomorrow({ nextCloseAt }: { nextCloseAt: string }) {
+  const available = usePushAvailable();
+  const prefs = usePushPrefs();
+  const open = useOpenNotifications();
   return (
     <aside className={styles.tomorrow} aria-label="La une de demain">
       <p>
         La une de <strong>demain</strong> est déjà ouverte. Elle paraîtra à {formatParisHour(nextCloseAt)}.
       </p>
       <div className={styles.actions}>
-        <Link to="/composer" className={styles.btnSecondary}>
+        {available && !prefs?.publication && (
+          <button type="button" className={styles.btnSecondary} onClick={() => open()}>
+            <BellIcon size={18} /> Être prévenu à {formatParisHour(nextCloseAt)}
+          </button>
+        )}
+        <Link to="/composer" className={available && !prefs?.publication ? undefined : styles.btnSecondary}>
           Composer celle de demain
         </Link>
         <Link to="/archives">Archives des unes</Link>

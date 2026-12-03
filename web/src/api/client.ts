@@ -11,6 +11,8 @@ import type {
   AiUsers,
   ArchivedUnePage,
   CurrentEdition,
+  PushConfig,
+  PushPreferences,
   TopicArticles,
   Edition,
   EditionSummary,
@@ -114,6 +116,10 @@ export const api = {
 
   aiUsers: () => request<AiUsers>("/ia"),
 
+  pushConfig: () => request<PushConfig>("/push/config"),
+  pushSubscribe: (body: { endpoint: string; keys: { p256dh: string; auth: string } } & PushPreferences) =>
+    request<PushPreferences>("/push/subscription", { method: "PUT", body }),
+  pushUnsubscribe: (endpoint: string) => request<void>("/push/subscription", { method: "DELETE", body: { endpoint } }),
   topicArticles: (id: number) => request<TopicArticles>(`/topics/${id}/articles`),
   pool: (tab: PoolTab, seed?: string) => request<Pool>(`/topics/pool${query({ tab, seed: seed ?? "" })}`),
 

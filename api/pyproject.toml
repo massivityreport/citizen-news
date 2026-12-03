@@ -18,6 +18,8 @@ dependencies = [
   "scipy>=1.13,<2",
   "scikit-learn>=1.5,<2",
   "litellm>=1.50,<2",
+  # Notifications Web Push : chiffrement RFC 8291 et signature VAPID (RFC 8292), voir app/services/webpush.py.
+  "cryptography>=44,<52",
 ]
 
 [project.optional-dependencies]

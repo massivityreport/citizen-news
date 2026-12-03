@@ -11,11 +11,12 @@ from app.models.entities import (
     FeedbackReply,
     LoginToken,
     MediaSource,
+    PushSubscription,
     Selection,
     Topic,
 )
 
 __all__ = [
     "Base", "Account", "AdminSession", "AuthSession", "Article", "DeletedSource", "Edition", "EditionTopic", "Feedback", "FeedbackReply",
-    "LoginToken", "MediaSource", "Selection", "Topic",
+    "LoginToken", "MediaSource", "PushSubscription", "Selection", "Topic",
 ]

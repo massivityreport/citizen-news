@@ -27,6 +27,8 @@
 .menuList { list-style: none; margin: 0; padding: .25rem 0 0; }
 .menuList li { border-bottom: 1px solid var(--c-rule); }
 .menuList a, .menuList button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 3.4rem; font-family: var(--f-serif); font-size: 1.2rem; font-weight: 700; color: var(--c-text); text-decoration: none; background: transparent; border: 0; padding: 0; text-align: left; }
+.menuItemText { display: flex; flex-direction: column; }
+.menuItemState { font-family: system-ui, sans-serif; font-size: .8rem; font-weight: 600; color: var(--c-muted); }
 .menuAccount { margin-top: 1.25rem; padding: .9rem 1rem; background: var(--c-surface); border: 1px solid var(--c-border); border-radius: var(--radius); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
 .menuAccount p { margin: 0; min-width: 0; flex: 1 1 12rem; font-size: .95rem; display: flex; flex-direction: column; }
 .menuAccountLabel { font-size: .8rem; color: var(--c-muted); }

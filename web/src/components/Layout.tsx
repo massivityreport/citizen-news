@@ -7,6 +7,7 @@ import { formatRemaining } from "../lib/format";
 import { journal } from "../lib/journal";
 import { AccountButton } from "./AccountMenu";
 import { FeedbackProvider, FeedbackTab } from "./Feedback";
+import { NotificationsProvider } from "./Notifications";
 import { CloseIcon, MenuIcon } from "./icons";
 import { SiteMenu } from "./SiteMenu";
 import { useCountdown } from "./useCountdown";
@@ -34,6 +35,7 @@ export function Layout() {
 
   return (
     <FeedbackProvider>
+      <NotificationsProvider>
       <div className={styles.shell}>
         <a className={styles.skip} href="#contenu">
           Aller au contenu
@@ -102,6 +104,7 @@ export function Layout() {
           <DayBar nextCloseAt={current.data.next_close_at} serverTime={current.data.server_time} receivedAt={current.dataUpdatedAt} count={count} />
         )}
       </div>
+      </NotificationsProvider>
     </FeedbackProvider>
   );
 }

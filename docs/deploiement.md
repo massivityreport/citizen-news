@@ -59,6 +59,14 @@ Secret Manager > créer le secret **`citizen-news-prod`** (type clé/valeur ou o
   "THEMES_ENABLED": "true"
   ```
 
+  Optionnel aussi : les notifications (« la une est parue », rappel pour composer). Une clé générée une fois (`docker run --rm <image api> python -m app.cli vapid-key`, ou sur la VM `docker compose run --rm api python -m app.cli vapid-key`) :
+
+  ```json
+  "VAPID_PRIVATE_KEY": "<la valeur affichée>"
+  ```
+
+  Ne plus la changer ensuite : les navigateurs abonnés sont liés à sa clé publique (une nouvelle clé les oblige à se réabonner). Sans elle, le menu ne propose pas les notifications.
+
   `THEMES_ENABLED` remplit l'onglet « Par thème » (sinon il reste vide). Après l'avoir activé, rattraper les sujets déjà dans le bassin sans attendre : `docker compose exec worker python -m app.cli classify-themes`. Ou un autre fournisseur (`ANTHROPIC_API_KEY`, `MISTRAL_API_KEY`…). Et toute variable de réglage du compose (`EDITION_HOUR`, `INGEST_INTERVAL_MINUTES`…).
 - Interdits dans les valeurs : apostrophe `'` et retour à la ligne (`deploy.sh` refuse le secret et garde l'ancien `.env`). `POSTGRES_PASSWORD` : lettres, chiffres, `_`, `-` seulement (il entre tel quel dans l'URL de connexion).
 - `MAIL_FROM` absent : `Citizen News <no-reply@DOMAIN>`.

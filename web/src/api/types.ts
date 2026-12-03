@@ -123,6 +123,18 @@ export interface CurrentEdition {
   composers: number | null;
 }
 
+/** Notifications (Web Push) : activées sur ce serveur, clé publique VAPID, heures de rappel possibles. */
+export interface PushConfig {
+  enabled: boolean;
+  public_key: string | null;
+  reminder_hours: number[];
+}
+
+export interface PushPreferences {
+  publication: boolean;
+  reminder_hour: number | null;
+}
+
 /** Tous les articles d'un sujet, du plus récent au plus ancien. */
 export interface TopicArticles {
   topic_id: number;

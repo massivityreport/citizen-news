@@ -16,6 +16,9 @@ x-edition-env: &edition-env
   EDITION_HOUR: ${EDITION_HOUR:-17}
   EDITION_TIMEZONE: ${EDITION_TIMEZONE:-Europe/Paris}
   POOL_WINDOW_HOURS: ${POOL_WINDOW_HOURS:-24}
+  # Notifications (Web Push) : l'API sert la clé publique, le worker envoie. Sans clé (secret), désactivées.
+  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+  VAPID_SUBJECT: https://${DOMAIN:?}
 
 services:
   # PostgreSQL local, réglé pour une DEV1-S (2 Go partagés avec le reste). Aucun port publié.

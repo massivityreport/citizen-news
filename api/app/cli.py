@@ -1,4 +1,4 @@
-"""Command line: python -m app.cli {ingest,cluster,refresh,close-edition,run,seed-demo,ai-unes,classify-themes}."""
+"""Command line: python -m app.cli {ingest,cluster,refresh,close-edition,run,seed-demo,ai-unes,classify-themes,vapid-key}."""
 
 import argparse
 import logging
@@ -19,6 +19,8 @@ from app.services.demo import seed_demo
 from app.services.edition_calendar import edition_state, target_edition
 from app.services.edition_close import close_due_edition
 from app.services.ingest import ingest
+from app.services.notifications import REMINDER_HOURS, push_tick
+from app.services.webpush import Vapid
 from app.services.themes import THEME_BATCH, classify_themes
 
 log = logging.getLogger("app.cli")
@@ -26,6 +28,7 @@ DEFAULT_INTERVAL_MINUTES = 15
 CLOSE_TICK_SECONDS = 60
 AI_TICK_SECONDS = 300
 THEMES_TICK_SECONDS = 300
+PUSH_TICK_SECONDS = 60
 
 
 def run_ingest() -> int:
@@ -114,6 +117,33 @@ def run_themes(limit: int = THEME_BATCH, force: bool = False, now: datetime | No
     return 1 if report.failed else 0
 
 
+def run_push(now: datetime | None = None) -> int:
+    """Send the notifications due now (see services/notifications.py)."""
+    now = now or datetime.now(UTC)
+    with Session(get_engine()) as session:
+        report = push_tick(session, now)
+    if report.sent or report.failed or report.dropped or report.skipped:
+        what = f"une du {report.publication}" if report.publication else f"rappel de {report.reminder_hour} h"
+        log.info(
+            "notifications (%s) : %d envoyées, %d échecs, %d abonnements retirés, %d unes complètes sans rappel",
+            what, report.sent, report.failed, report.dropped, report.skipped,
+        )
+    return 1 if report.failed else 0
+
+
+def run_push_loop(stop: threading.Event, interval_seconds: float = PUSH_TICK_SECONDS) -> int:
+    """Notifications tick (VAPID_PRIVATE_KEY set): its own thread, so a slow push service never delays the closing.
+    Every minute: the publication alert right after the closing, the reminders at their hour."""
+    log.info("notifications : actives (rappels à %s h)", ", ".join(str(h) for h in REMINDER_HOURS))
+    while not stop.is_set():
+        try:
+            run_push()
+        except Exception:
+            log.exception("échec des notifications")
+        stop.wait(interval_seconds)
+    return 0
+
+
 def run_refresh() -> int:
     # Both steps always run; the exit code is the first non-zero one (no failure is masked).
     ingested = run_ingest()
@@ -176,6 +206,8 @@ def run_worker(interval_minutes: float, stop: threading.Event) -> int:
         threads.append(threading.Thread(target=run_ai_loop, args=(stop,), name="ai-tick", daemon=True))
     if get_settings().themes_enabled:
         threads.append(threading.Thread(target=run_themes_loop, args=(stop,), name="themes-tick", daemon=True))
+    if get_settings().push_enabled:
+        threads.append(threading.Thread(target=run_push_loop, args=(stop,), name="push-tick", daemon=True))
     for thread in threads:
         thread.start()
     try:
@@ -217,8 +249,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "classify-themes", help="classe par thème les sujets du bassin qui n'en ont pas (AI_MODEL), sans délai ni limite d'essais"
     )
     themes.add_argument("--limit", type=int, default=THEME_BATCH, help=f"sujets au plus (défaut {THEME_BATCH})")
+    sub.add_parser("vapid-key", help="affiche une nouvelle clé VAPID_PRIVATE_KEY (notifications) et sa clé publique")
     run = sub.add_parser(
-        "run", help="refresh en boucle + clôture de l'édition chaque minute (+ utilisateurs IA si AI_USERS_ENABLED, + thèmes si THEMES_ENABLED)"
+        "run",
+        help="refresh en boucle + clôture de l'édition chaque minute (+ utilisateurs IA si AI_USERS_ENABLED, + thèmes si "
+        "THEMES_ENABLED, + notifications si VAPID_PRIVATE_KEY)",
     )
     run.add_argument(
         "--interval-minutes",
@@ -257,6 +292,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.limit <= 0:
             parser.error("--limit doit être positif")
         return run_themes(args.limit, force=True)
+    if args.command == "vapid-key":
+        private = Vapid.generate()
+        print(f"VAPID_PRIVATE_KEY={private}")
+        print(f"# clé publique (servie par GET /api/push/config) : {Vapid(private, 'mailto:x@example.org').public_key}")
+        return 0
     if args.command == "seed-demo":
         return run_seed_demo(args.seed, args.reset)
     return {"ingest": run_ingest, "cluster": run_cluster, "refresh": run_refresh}[args.command]()
