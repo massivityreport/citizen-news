@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy import func, select
@@ -58,7 +58,7 @@ def test_seed_demo_cli_reports_and_creates_the_whole_scene(session, demo_on):
 
 def test_demo_pool_has_varied_coverage_images_and_recent_articles(session):
     seed_demo(session, now=NOW)
-    pool = eligible_pool(session, NOW)
+    pool = eligible_pool(session, NOW, edition_date=edition_state(session, NOW).edition_date)
     assert len(pool) == session.scalar(select(func.count()).select_from(Topic))  # every demo topic is eligible
     sources = {e.source_count for e in pool}
     assert min(sources) >= 2 and {2, 3} <= sources and max(sources) >= 4
@@ -80,7 +80,7 @@ def test_demo_unes_give_ties_and_a_cut_at_ten(session):
     assert any(t.crosses_cut for t in result.ties)  # a tie group straddles ranks 10 and 11
     assert {"source_count", "updated_at"} <= {t.broken_by for t in result.ties}
     approved = {t.topic_id for t in result.ranking}
-    assert any(e.topic_id not in approved for e in eligible_pool(session, NOW))  # topics nobody picked
+    assert any(e.topic_id not in approved for e in eligible_pool(session, NOW, edition_date=report.edition_date))  # topics nobody picked
 
 
 def test_demo_past_editions_are_published_and_coherent(session):
@@ -142,3 +142,13 @@ def test_close_edition_now_publishes_in_development(session, demo_on):
     assert cli.main(["close-edition", "--now", NOW.isoformat()]) == 0
     session.expire_all()
     assert session.scalar(select(func.count()).select_from(Edition)) == 4
+
+
+def test_demo_topics_fit_the_pool_even_just_after_the_closing(session):
+    """Seeded at 17:30 after publication, the edition in progress is tomorrow's: its pool starts today at noon."""
+    session.add(Edition(edition_date=date(2026, 11, 27), participants=0))
+    session.commit()
+    report = seed_demo(session, now=NOW)
+    assert report.edition_date == date(2026, 11, 28)
+    pool = eligible_pool(session, NOW, edition_date=report.edition_date)
+    assert len(pool) == len([t for t in session.scalars(select(Topic))])

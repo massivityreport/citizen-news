@@ -63,8 +63,9 @@ class Settings(BaseSettings):
     rate_limit_push_per_ip: int = Field(30, ge=1)  # subscription writes per IP, over RATE_LIMIT_WINDOW_SECONDS
     # "N citoyens ont déjà composé" is shown only from this many citizens (AI users excluded) with a non-empty une.
     composers_display_threshold: int = Field(50, ge=0)
-    # A topic is in the daily pool when one of its articles is newer than this (independent of the clustering window).
-    pool_window_hours: int = Field(24, ge=1, le=24 * 30)
+    # The pool of the edition of date D counts the articles dated from D-1 at `pool_start_hour`:00 local time
+    # (EDITION_TIMEZONE): a fixed start, so no topic leaves the pool while the une is composed.
+    pool_start_hour: int = Field(12, ge=0, le=23)
     # Allows `python -m app.cli seed-demo` (fictional media and topics). Development only: refused with COOKIE_SECURE=true.
     demo_seed: bool = False
     # Back office: one shared password (no accounts). SecretStr keeps it out of reprs and logs.

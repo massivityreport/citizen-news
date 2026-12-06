@@ -34,6 +34,7 @@ from app.models.entities import (
     Topic,
 )
 from app.services.edition_calendar import edition_state
+from app.services.pool import pool_start
 from config.settings import get_settings
 
 DEMO_DOMAIN = "demo.invalid"
@@ -129,22 +130,30 @@ def seed_demo(session: Session, seed: int = 1, now: datetime | None = None, rese
     session.add_all(media)
     session.flush()
 
+    n_editions = _seed_past_editions(session, now, rng)
+    state = edition_state(session, now)  # after the past editions: it is the edition in progress
+    # Every demo topic must be in the pool of that edition (it starts the day before at POOL_START_HOUR): the
+    # hours of TOPICS are compressed into the time elapsed since that start when it is shorter (order kept).
+    elapsed = (now - pool_start(state.edition_date)).total_seconds()
+    oldest = (max(h for _, _, h, _, _ in TOPICS) + 2) * 3600  # + the spread of the articles (< 2 h)
+    squeeze = min(1.0, max(elapsed - 600, 0) / oldest)
+
     topics: list[tuple[Topic, int | None]] = []
     n_articles = 0
     for k, (title, n_media, hours_ago, with_image, approvals) in enumerate(TOPICS):
-        updated = now - timedelta(hours=hours_ago)
+        updated = now - timedelta(hours=hours_ago) * squeeze
         full_title = f"{TITLE_PREFIX}{title}"
         topic = Topic(
             title=full_title,
             summary=f"Sujet fictif de démonstration : {title[0].lower()}{title[1:]}.",
-            first_seen_at=updated - timedelta(hours=1 + rng.random() * 3),
+            first_seen_at=updated - timedelta(hours=1 + rng.random() * 3) * squeeze,
             updated_at=updated,
             theme=THEMES[k],
         )
         session.add(topic)
         session.flush()
         for j, medium in enumerate(rng.sample(media, n_media)):
-            published = updated - timedelta(minutes=j * 25 + rng.randint(0, 10))
+            published = updated - timedelta(minutes=j * 25 + rng.randint(0, 10)) * squeeze
             session.add(Article(
                 source_id=medium.id,
                 url=f"https://{DEMO_DOMAIN}/{medium.id}/{topic.id}",
@@ -158,8 +167,6 @@ def seed_demo(session: Session, seed: int = 1, now: datetime | None = None, rese
         topics.append((topic, approvals))
     session.flush()
 
-    n_editions = _seed_past_editions(session, now, rng)
-    state = edition_state(session, now)  # after the past editions: it is the edition in progress
     n_accounts, n_selections = _seed_unes(session, topics, state.edition_date)
     session.commit()
     return SeedReport(len(topics), n_articles, n_accounts, n_selections, n_editions, state.edition_date)

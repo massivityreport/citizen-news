@@ -34,7 +34,7 @@ def pool(
     # The answer depends on the seed and on the time: no shared cache.
     response.headers["Cache-Control"] = "no-store"
     state = edition_state(db, now)
-    pool_entries = eligible_pool(db, now)
+    pool_entries = eligible_pool(db, now, edition_date=state.edition_date)
     entries = tab_entries(pool_entries, tab, seed, theme)
     shown = entries[:POOL_CAP]
     by_id = {t.id: t for t in db.scalars(select(Topic).where(Topic.id.in_([e.topic_id for e in shown])))}

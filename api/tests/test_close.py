@@ -293,6 +293,10 @@ LATE = datetime(2026, 11, 26, 20, 0, tzinfo=UTC)  # three closings (24, 25, 26) 
 def stopped_worker(session, media, days):
     previous_edition(session, date(2026, 11, 23))
     t = topic(session, media, "T", now=LATE)
+    # covered by two media within the pool of every day (from the day before at noon to the closing)
+    for day in days:
+        for k, source in enumerate(media[:2]):
+            make_article(session, source, f"{day}-{k}", "T", hours_ago=0, now=datetime(day.year, day.month, day.day, 9, tzinfo=UTC), topic_id=t.id)
     for day in days:
         [acct] = make_accounts(session, 1)
         put_une(session, acct, day, [t.id])
@@ -336,3 +340,18 @@ def test_unes_on_every_day_are_published_one_per_tick(session, media):
     stopped_worker(session, media, [DAY1, DAY2, DAY3])
     published = [close_due_edition(session, LATE).edition_date for _ in range(3)]
     assert published == [DAY1, DAY2, DAY3] and close_due_edition(session, LATE) is None
+
+
+def test_late_closing_counts_nothing_dated_after_the_closing(session, media):
+    """A worker that closes the 24th on the 26th: articles dated after the 24th closing do not count."""
+    previous_edition(session, date(2026, 11, 23))
+    covered = topic(session, media, "couvert à temps", now=datetime(2026, 11, 24, 15, 0, tzinfo=UTC))  # 2 media, 15:00 UTC
+    late = topic(session, media, "couvert trop tard", now=datetime(2026, 11, 24, 18, 0, tzinfo=UTC))  # after the 16:00 closing
+    [a, b] = make_accounts(session, 2)
+    put_une(session, a, DAY1, [covered.id, late.id])
+    put_une(session, b, DAY1, [late.id])
+    session.commit()
+    edition = close_due_edition(session, LATE)
+    assert edition.edition_date == DAY1
+    rows = session.scalars(select(EditionTopic).where(EditionTopic.edition_id == edition.id)).all()
+    assert [(r.topic_id, r.approvals) for r in rows] == [(covered.id, 1)]

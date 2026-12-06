@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.models.entities import Article, Topic
 from app.services.ai_users import Completer, Messages, litellm_completer
+from app.services.edition_calendar import composing_edition
 from app.services.pool import eligible_pool
 from config.themes import ThemeList, get_themes
 
@@ -76,7 +77,7 @@ class ClassifyReport:
 
 def pending_topics(session: Session, now: datetime, limit: int, *, force: bool = False) -> list[int]:
     """Unclassified topics of the pool to try now, most recent first. `force`: ignore cooldown and attempt limit."""
-    pool = [e.topic_id for e in eligible_pool(session, now)]
+    pool = [e.topic_id for e in eligible_pool(session, now, edition_date=composing_edition(now))]
     if not pool:
         return []
     query = select(Topic.id).where(Topic.id.in_(pool), Topic.theme.is_(None))

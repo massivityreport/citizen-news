@@ -227,7 +227,7 @@ def compose_ai_unes(session: Session, now: datetime, complete: Completer | None 
     if not todo:
         session.rollback()
         return report
-    pool = eligible_pool(session, now)
+    pool = eligible_pool(session, now, edition_date=state.edition_date)
     sources = {e.topic_id: e.source_count for e in pool}
     order = {e.topic_id: (-e.source_count, -e.updated_at.timestamp(), e.topic_id) for e in pool}
     topics = sorted(session.scalars(select(Topic).where(Topic.id.in_(list(sources)))), key=lambda t: order[t.id]) if pool else []

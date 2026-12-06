@@ -12,7 +12,7 @@ const ME = { "GET /api/admin/me": () => res(200, { authenticated: true }) };
 const ages = { lt_1d: 41, d1_2: 32, d2_4: 19, d4_plus: 10 };
 const report = (over: Partial<AdminPool> = {}): AdminPool => ({
   now: "2026-12-06T10:00:00Z",
-  window_hours: 24,
+  start_hour: 12,
   min_sources: 2,
   current_size: 61,
   days: [
@@ -44,7 +44,7 @@ describe("onglet Bassin", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Bassin de sujets" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Bassin" })).toHaveAttribute("aria-current", "page");
     expect(within((await screen.findByText("Sujets dans le bassin (maintenant)")).closest("div")!).getByText("61")).toBeInTheDocument();
-    expect(screen.getByText(/avec la règle actuelle/)).toBeInTheDocument();
+    expect(screen.getByText(/avec la règle actuelle/).closest("p")).toHaveTextContent(/depuis la veille à 12 h\. Un sujet n’en sort donc pas pendant la journée/);
 
     const [closings, byAge, oldest, articles] = screen.getAllByRole("table");
     const last = within(closings).getAllByRole("row").at(-1)!;

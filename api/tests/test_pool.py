@@ -1,6 +1,6 @@
 """GET /api/topics/pool: eligibility, tabs, seed, cap, constant query count, no approval counters."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from sqlalchemy import event
@@ -8,10 +8,13 @@ from sqlalchemy import event
 from app.db import get_engine
 from app.deps import clock
 from app.models.entities import Article, Edition, Selection, Topic
-from app.services.pool import eligible_pool, random_key
+from app.services.pool import eligible_pool, pool_start, random_key
+from config.settings import get_settings
 from tests.helpers import make_article, make_sources, make_topic
 
 NOW = datetime(2026, 11, 27, 10, 0, tzinfo=UTC)  # 11:00 Paris, winter: closes 16:00 UTC
+DAY = date(2026, 11, 27)
+START = datetime(2026, 11, 26, 11, 0, tzinfo=UTC)  # pool of the 27th: from the 26th at 12:00 Paris
 SEED = "graine-0001"
 
 
@@ -52,17 +55,17 @@ def test_pool_is_public_and_empty_pool_is_fine(pooled):
     assert r.status_code == 200 and r.json()["items"] == [] and r.json()["total"] == 0
 
 
-def test_eligibility_window_24h_and_two_distinct_media(pooled, session, media):
+def test_eligibility_from_noon_the_day_before_and_two_distinct_media(pooled, session, media):
     a, b, c, d, _ = media
-    fresh = make_topic(session, "frais", [a, b], hours_ago=23, now=NOW)
-    old = make_topic(session, "vieux", [a, b], hours_ago=25, now=NOW)  # inside the 48 h clustering window, outside the pool
+    fresh = make_topic(session, "frais", [a, b], hours_ago=23, now=NOW)  # the 26th at 11:00 UTC = 12:00 Paris: in
+    old = make_topic(session, "vieux", [a, b], hours_ago=23 + 1 / 60, now=NOW)  # 11:59 Paris: before the start
     mono = make_topic(session, "un seul média", [a], hours_ago=1, now=NOW)
     make_article(session, a, "bis", "Encore un", hours_ago=2, now=NOW, topic_id=mono.id)  # 2 articles, 1 medium
-    # the media count only within the window: one outlet still following an older story is not enough...
+    # the media count only since the start: one outlet still following an older story is not enough...
     followed = make_topic(session, "suivi par un seul", [a, b], hours_ago=30, now=NOW)
     make_article(session, c, "frais", "Récent", hours_ago=1, now=NOW, topic_id=followed.id)
     make_article(session, c, "frais2", "Encore", hours_ago=2, now=NOW, topic_id=followed.id)
-    # ...two media in the window bring it back, whatever its age
+    # ...two media since the start bring it back, whatever its age
     revived = make_topic(session, "relancé", [a, b], hours_ago=30, now=NOW)
     make_article(session, c, "r1", "Rebond", hours_ago=1, now=NOW, topic_id=revived.id)
     make_article(session, d, "r2", "Rebond aussi", hours_ago=20, now=NOW, topic_id=revived.id)
@@ -247,8 +250,8 @@ def test_eligible_pool_single_aggregated_query_and_topic_filter(session, media):
     listener = lambda *args, **kw: n.append(1)
     event.listen(get_engine(), "before_cursor_execute", listener)
     try:
-        assert {e.topic_id for e in eligible_pool(session, NOW)} == {a_id, b_id}
-        assert {e.topic_id for e in eligible_pool(session, NOW, topic_ids=[b_id, 999])} == {b_id}
+        assert {e.topic_id for e in eligible_pool(session, NOW, edition_date=DAY)} == {a_id, b_id}
+        assert {e.topic_id for e in eligible_pool(session, NOW, topic_ids=[b_id, 999], edition_date=DAY)} == {b_id}
     finally:
         event.remove(get_engine(), "before_cursor_execute", listener)
     assert len(n) == 2
@@ -263,3 +266,75 @@ def test_future_dated_articles_do_not_keep_a_topic_in_the_pool(pooled, session, 
     make_article(session, media[3], "bientot2", "Horloge en avance", hours_ago=-0.9, now=NOW, topic_id=ok.id)
     session.commit()
     assert ids(pool(pooled)) == [ok.id]
+
+
+# --- fixed start: nothing leaves during the day, the pool restarts with the next edition --------------------
+
+
+def at(day, hour, minute=0):
+    return datetime(2026, 11, day, hour, minute, tzinfo=UTC)
+
+
+def covered(session, media, title, *dates):
+    """A topic with one article per (medium, date)."""
+    t = make_topic(session, title, [], now=NOW)
+    for k, (source, when) in enumerate(zip(media, dates)):
+        make_article(session, source, f"{title}-{k}", title, hours_ago=0, now=when, topic_id=t.id)
+    session.commit()
+    return t
+
+
+def in_pool(session, edition, when):
+    return {e.topic_id for e in eligible_pool(session, when, edition_date=edition)}
+
+
+def test_a_topic_never_leaves_the_pool_while_the_une_is_composed(session, media):
+    t = covered(session, media, "midi et demi", at(26, 11, 30), at(26, 11, 45))  # 12:30 and 12:45 Paris
+    # from the opening of the edition of the 27th (the 26th at 17:00 Paris) to its closing, hour by hour
+    for hours in range(0, 24):
+        assert t.id in in_pool(session, DAY, at(26, 16) + timedelta(hours=hours)), hours
+    # a sliding 24 h window would have dropped it on the 27th at 12:45 Paris
+
+
+def test_the_pool_restarts_with_the_next_edition(session, media):
+    morning = covered(session, media, "matin", at(27, 8), at(27, 9))  # 9:00 and 10:00 Paris
+    afternoon = covered(session, media, "après-midi", at(27, 12), at(27, 13))
+    after_closing = at(27, 16, 30)
+    assert {morning.id, afternoon.id} <= in_pool(session, DAY, at(27, 15))
+    # the edition of the 28th starts on the 27th at noon Paris: the morning topic is not in it
+    assert in_pool(session, date(2026, 11, 28), after_closing) == {afternoon.id}
+
+
+def test_nothing_dated_after_the_closing_counts_for_that_edition(session, media):
+    a, b, *_ = media
+    t = covered(session, [a, b], "tardif", at(27, 15), at(27, 16, 30))  # the second medium after the 16:00 UTC closing
+    late_worker = at(28, 9)
+    assert t.id not in in_pool(session, DAY, late_worker)
+    assert t.id in in_pool(session, date(2026, 11, 28), late_worker)
+
+
+@pytest.mark.parametrize(
+    ("edition", "expected"),
+    [
+        (date(2027, 3, 28), datetime(2027, 3, 27, 11, 0, tzinfo=UTC)),  # starts on the 27th, winter time (UTC+1)
+        (date(2027, 3, 29), datetime(2027, 3, 28, 10, 0, tzinfo=UTC)),  # starts on the 28th, summer time (UTC+2)
+        (date(2026, 10, 25), datetime(2026, 10, 24, 10, 0, tzinfo=UTC)),  # starts on the 24th, summer time
+        (date(2026, 10, 26), datetime(2026, 10, 25, 11, 0, tzinfo=UTC)),  # starts on the 25th, winter time
+    ],
+)
+def test_pool_start_is_noon_paris_time_across_daylight_saving(edition, expected):
+    assert pool_start(edition) == expected
+
+
+def test_pool_start_hour_is_configurable_and_validated(monkeypatch):
+    monkeypatch.setenv("POOL_START_HOUR", "8")
+    get_settings.cache_clear()
+    try:
+        assert pool_start(DAY) == datetime(2026, 11, 26, 7, 0, tzinfo=UTC)
+        monkeypatch.setenv("POOL_START_HOUR", "24")
+        get_settings.cache_clear()
+        with pytest.raises(ValueError):
+            get_settings()
+    finally:
+        monkeypatch.delenv("POOL_START_HOUR")
+        get_settings.cache_clear()

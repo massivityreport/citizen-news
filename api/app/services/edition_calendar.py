@@ -137,6 +137,12 @@ def edition_state(session: Session, now: datetime | None = None) -> EditionState
     return compute_state(now, last, dates)
 
 
+def composing_edition(now: datetime) -> date:
+    """Date of the edition whose closing is the next one strictly after `now` (pure, no database): the edition being
+    composed in the normal course of the calendar. Background jobs that only need "today's pool" use it."""
+    return _today(next_close_at(now))
+
+
 def next_close_at(now: datetime) -> datetime:
     """The next closing instant strictly after `now` (UTC). Pure: late workers do not change it."""
     day = _today(now)

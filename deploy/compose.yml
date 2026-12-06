@@ -15,7 +15,7 @@ x-edition-env: &edition-env
   DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-citizen}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:-citizen_news}
   EDITION_HOUR: ${EDITION_HOUR:-17}
   EDITION_TIMEZONE: ${EDITION_TIMEZONE:-Europe/Paris}
-  POOL_WINDOW_HOURS: ${POOL_WINDOW_HOURS:-24}
+  POOL_START_HOUR: ${POOL_START_HOUR:-12}
   # Notifications (Web Push) : l'API sert la clé publique, le worker envoie. Sans clé (secret), désactivées.
   VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
   VAPID_SUBJECT: https://${DOMAIN:?}

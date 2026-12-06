@@ -115,12 +115,12 @@ export default function HowItWorksPage() {
             sujet.
           </li>
           <li>
-            <strong>Seuls les sujets encore dans la liste à la clôture comptent</strong> : si un sujet a quitté la liste avant 17 h, les
-            approbations qu’il avait reçues ne sont pas retenues.
+            <strong>Les sujets du jour</strong> : pour la une d’un jour, ceux dont au moins 2 médias différents ont parlé depuis la veille à
+            midi. La liste s’ouvre à 17 h la veille avec peu de sujets, puis se remplit dans la soirée, la nuit et la matinée.
           </li>
           <li>
-            <strong>Les sujets du jour</strong> sont ceux dont au moins 2 médias différents ont parlé dans les dernières 24 heures. Un sujet
-            plus ancien sort de la liste quand un seul média, ou aucun, en parle encore.
+            <strong>Un sujet ne quitte jamais la liste pendant la journée</strong> : tout sujet que vous choisissez compte à la clôture. La
+            liste repart de zéro avec l’édition suivante, à 17 h.
           </li>
         </ul>
       </Section>
