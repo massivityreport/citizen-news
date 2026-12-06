@@ -41,6 +41,22 @@ describe("Permalien /une/:date", () => {
     expect(fn.mock.calls.some(([u]) => u === "/api/editions/2026-11-26")).toBe(true);
   });
 
+  it("chaque sujet a sa barre de soutien et son chapeau complet", async () => {
+    const long = "Un chapeau assez long pour dépasser deux lignes sur un téléphone, que l’on affiche désormais en entier sans le couper.";
+    const topics = [
+      edition.topics[0],
+      { ...edition.topics[0], rank: 2, topic_id: 13, title: "Budget", summary: long, proportion: 0.31 },
+    ];
+    stubFetch({ ...base, "GET /api/editions/2026-11-26": () => res(200, { ...edition, topics }) });
+    renderApp("/une/2026-11-26");
+    for (const [name, width] of [["Pénurie de médecins", "67%"], ["Budget", "31%"]]) {
+      const card = await screen.findByRole("article", { name });
+      const fill = card.querySelector<HTMLElement>("[aria-hidden='true'] > span[style]");
+      expect(fill?.style.width).toBe(width);
+    }
+    expect(within(screen.getByRole("article", { name: "Budget" })).getByText(long)).toBeInTheDocument();
+  });
+
   it("404 : page « Édition introuvable »", async () => {
     stubFetch({ ...base, "GET /api/editions/2026-01-01": () => res(404, { detail: "Édition introuvable." }) });
     renderApp("/une/2026-01-01");
