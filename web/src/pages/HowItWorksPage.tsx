@@ -119,8 +119,8 @@ export default function HowItWorksPage() {
             approbations qu’il avait reçues ne sont pas retenues.
           </li>
           <li>
-            <strong>Les sujets du jour</strong> sont ceux qui comptent au moins un article publié dans les dernières 24 heures. Un sujet plus
-            ancien sort de la liste quand plus aucun média n’en parle.
+            <strong>Les sujets du jour</strong> sont ceux dont au moins 2 médias différents ont parlé dans les dernières 24 heures. Un sujet
+            plus ancien sort de la liste quand un seul média, ou aucun, en parle encore.
           </li>
         </ul>
       </Section>

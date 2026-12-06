@@ -1,11 +1,12 @@
 """Back office: home page statistics (aggregated counts only, nothing personal).
 
 Everything is computed by the database: aggregate queries whatever the volume, never a table loaded in
-memory. Days are UTC calendar days (`admin_topics.day_bucket`). Participants = distinct accounts with at least one selection (a non-empty une), selections = selection rows
-(topics put in a une), both dated by `selections.created_at`.
+memory. Days are UTC calendar days (`admin_topics.day_bucket`). Selections = selection rows (topics put in a une),
+dated by `selections.created_at`. Pool = topics in the pool at the edition closing of that date, replayed with
+today's rule (`pool.pool_history`); None while that closing has not passed.
 """
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -13,6 +14,8 @@ from sqlalchemy.orm import Session
 from app.models.entities import Article, Selection
 from app.schemas import AdminStats, AdminStatsCounts, AdminStatsDay
 from app.services.admin_topics import day_bucket, utc_midnight
+from app.services.edition_calendar import closing_time
+from app.services.pool import eligible_pool, pool_history
 
 SERIES_DAYS = 30
 WINDOW = timedelta(hours=24)
@@ -33,37 +36,30 @@ def stats(session: Session, now: datetime | None = None) -> AdminStats:
     per_article = dict(
         session.execute(select(a_day, func.count()).where(Article.fetched_at >= lo, Article.fetched_at < hi).group_by(a_day)).all()
     )
-    series = []
-    d: date = first
-    while d <= today:
-        series.append(AdminStatsDay(date=d.isoformat(), articles=per_article.get(d, 0), participants=0, selections=0))
-        d += timedelta(days=1)
-
     in_24h_sel = Selection.created_at.between(since, now)
-    sel_total, sel_24h, people_total, people_24h = session.execute(
-        select(
-            func.count(),
-            func.count().filter(in_24h_sel),
-            func.count(func.distinct(Selection.account_id)),
-            func.count(func.distinct(Selection.account_id)).filter(in_24h_sel),
-        )
-    ).one()
+    sel_total, sel_24h = session.execute(select(func.count(), func.count().filter(in_24h_sel))).one()
     s_day = day_bucket(Selection.created_at)
-    per_selection = {
-        d: (n, people)
-        for d, n, people in session.execute(
-            select(s_day, func.count(), func.count(func.distinct(Selection.account_id)))
-            .where(Selection.created_at >= lo, Selection.created_at < hi)
-            .group_by(s_day)
-        )
-    }
+    per_selection = dict(
+        session.execute(
+            select(s_day, func.count()).where(Selection.created_at >= lo, Selection.created_at < hi).group_by(s_day)
+        ).all()
+    )
+
+    days = [first + timedelta(days=n) for n in range(SERIES_DAYS)]
+    closes = {d: c for d in days if (c := closing_time(d)) <= now}
+    pools = pool_history(session, list(closes.values()))
     series = [
-        AdminStatsDay(date=p.date, articles=p.articles, selections=per_selection.get(date.fromisoformat(p.date), (0, 0))[0],
-                      participants=per_selection.get(date.fromisoformat(p.date), (0, 0))[1])
-        for p in series
+        AdminStatsDay(
+            date=d.isoformat(),
+            articles=per_article.get(d, 0),
+            selections=per_selection.get(d, 0),
+            pool=len(pools[closes[d]]) if d in closes else None,
+        )
+        for d in days
     ]
     return AdminStats(
-        last_24h=AdminStatsCounts(articles=articles_24h, participants=people_24h, selections=sel_24h),
-        total=AdminStatsCounts(articles=articles_total, participants=people_total, selections=sel_total),
+        last_24h=AdminStatsCounts(articles=articles_24h, selections=sel_24h),
+        total=AdminStatsCounts(articles=articles_total, selections=sel_total),
+        pool_now=len(eligible_pool(session, now)),
         series=series,
     )

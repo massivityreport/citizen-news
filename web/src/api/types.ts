@@ -192,8 +192,6 @@ export interface AdminTopicRow {
 
 export interface AdminStatsCounts {
   articles: number;
-  /** Comptes ayant une une non vide. */
-  participants: number;
   /** Unes enregistrées. */
   selections: number;
 }
@@ -201,8 +199,54 @@ export interface AdminStatsCounts {
 export interface AdminStats {
   last_24h: AdminStatsCounts;
   total: AdminStatsCounts;
-  /** 30 jours UTC, un point par jour. */
-  series: { date: string; articles: number; participants: number; selections: number }[];
+  /** Sujets dans le bassin en ce moment. */
+  pool_now: number;
+  /** 30 jours UTC, un point par jour. `pool` : sujets dans le bassin à la clôture de ce jour (null avant la clôture). */
+  series: { date: string; articles: number; selections: number; pool: number | null }[];
+}
+
+/** Tranches d’âge d’un sujet (depuis son premier article) : < 1 j, 1-2 j, 2-4 j, 4 j et plus. */
+export type AgeBucket = "lt_1d" | "d1_2" | "d2_4" | "d4_plus";
+
+/** Suivi du bassin : historiques rejoués avec la règle actuelle, à chaque clôture. */
+export interface AdminPool {
+  now: string;
+  window_hours: number;
+  min_sources: number;
+  current_size: number;
+  /** Du plus ancien au plus récent. */
+  days: {
+    edition_date: string;
+    closes_at: string;
+    pool: number;
+    entered: number;
+    stayed: number;
+    left: number;
+    ages: Record<AgeBucket, number>;
+  }[];
+  /** Bassin actuel, par tranche d’âge (tranches vides omises). */
+  by_age: {
+    bucket: AgeBucket;
+    topics: number;
+    avg_articles: number;
+    avg_sources: number;
+    avg_window_articles: number;
+    avg_window_sources: number;
+  }[];
+  /** Bassin actuel, les plus anciens d’abord. */
+  oldest: {
+    id: number;
+    title: string;
+    first_seen_at: string;
+    age_hours: number;
+    article_count: number;
+    source_count: number;
+    window_articles: number;
+    window_sources: number;
+    days_in_pool: number;
+  }[];
+  /** Articles de la fenêtre des plus anciens sujets. */
+  oldest_articles: { topic_id: number; date: string; media: string; title: string; url: string }[];
 }
 
 /** Approbations d'un sujet dans une édition publiée. */

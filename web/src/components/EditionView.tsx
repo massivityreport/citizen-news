@@ -49,8 +49,11 @@ function Bar({ proportion }: { proportion: number }) {
   );
 }
 
+type Level = 2 | 3;
+
 /** Sujet n° 1 : grande image, chapeau complet. */
-function LeadTopic({ t, date, mine }: { t: EditionTopic; date: string; mine: boolean }) {
+function LeadTopic({ t, date, mine, level }: { t: EditionTopic; date: string; mine: boolean; level: Level }) {
+  const Heading = level === 2 ? "h2" : "h3";
   const id = `edition-topic-${t.rank}`;
   const to = topicPath(date, t.rank);
   return (
@@ -75,9 +78,9 @@ function LeadTopic({ t, date, mine }: { t: EditionTopic; date: string; mine: boo
             <Bar proportion={t.proportion} />
           </span>
         </div>
-        <h2 id={id} className={styles.leadTitle}>
+        <Heading id={id} className={styles.leadTitle}>
           <Link to={to}>{t.title}</Link>
-        </h2>
+        </Heading>
         {t.summary && <p className={styles.leadSummary}>{t.summary}</p>}
         <Link to={to} className={styles.more}>
           {plural(t.source_count, "média", "médias")} · {plural(t.article_count, "article", "articles")}
@@ -88,12 +91,15 @@ function LeadTopic({ t, date, mine }: { t: EditionTopic; date: string; mine: boo
   );
 }
 
-/** Miniature : rang, titre, part des unes, vignette, chapeau sur deux lignes. */
-export function TopicMini({ t, date, level = 2, mine = false }: { t: EditionTopic; date: string; level?: 2 | 3; mine?: boolean }) {
+/** Sujets n° 2 à 10 : image pleine largeur, rang, titre, part des unes, chapeau sur deux lignes. */
+function TopicItem({ t, date, level, mine }: { t: EditionTopic; date: string; level: Level; mine: boolean }) {
   const id = `edition-topic-${date}-${t.rank}`;
   const Heading = level === 2 ? "h2" : "h3";
   return (
     <article className={styles.mini} aria-labelledby={id}>
+      <div className={styles.miniImage}>
+        <TopicImage url={t.image_url} title={t.title} />
+      </div>
       <div className={styles.miniTop}>
         <span className={styles.miniRank}>
           <span aria-hidden="true">{t.rank}</span>
@@ -110,7 +116,6 @@ export function TopicMini({ t, date, level = 2, mine = false }: { t: EditionTopi
             {mine && <Mine short />}
           </p>
         </div>
-        <TopicImage url={t.image_url} title={t.title} thumb />
       </div>
       {t.summary && <p className={styles.miniSummary}>{t.summary}</p>}
     </article>
@@ -144,19 +149,32 @@ export function MyScoreBox({ score }: { score: MyScore }) {
 
 /**
  * Une publiée, présentée comme un journal : manchette (date, participants, partage), mon retour personnel,
- * le sujet n° 1 en grand, puis les autres en miniatures, chapeau compris.
+ * le sujet n° 1 en grand, puis les autres, chacun avec son image pleine largeur et son chapeau.
+ * `titleLevel` : 1 quand la une est la page (titres des sujets en h2), 2 sous un autre titre (sujets en h3).
  */
-export function EditionView({ edition, h1Ref, score = null }: { edition: Edition; h1Ref?: Ref<HTMLHeadingElement>; score?: MyScore | null }) {
+export function EditionView({
+  edition,
+  h1Ref,
+  score = null,
+  titleLevel = 1,
+}: {
+  edition: Edition;
+  h1Ref?: Ref<HTMLHeadingElement>;
+  score?: MyScore | null;
+  titleLevel?: 1 | 2;
+}) {
   const [lead, ...rest] = edition.topics;
+  const Title = titleLevel === 1 ? "h1" : "h2";
+  const level: Level = titleLevel === 1 ? 2 : 3;
   const mine = (t: EditionTopic) => t.topic_id !== null && Boolean(score?.mine.has(t.topic_id));
   return (
     <div>
       <header className={styles.masthead}>
         <div className={styles.mastheadRow}>
-          <h1 ref={h1Ref} tabIndex={-1} className={styles.mastheadTitle}>
+          <Title ref={h1Ref} tabIndex={-1} className={styles.mastheadTitle}>
             <span className={styles.eyebrow}>La une citoyenne</span>
             <span className={styles.mastheadDate}>{editionLongDay(edition.date)}</span>
-          </h1>
+          </Title>
           <ShareButton url={editionUrl(edition.date)} title={`La une citoyenne du ${formatEditionDate(edition.date)}`} compact />
         </div>
         <p className={styles.mastheadFacts}>
@@ -173,11 +191,11 @@ export function EditionView({ edition, h1Ref, score = null }: { edition: Edition
       ) : (
         <ol className={styles.topics}>
           <li className={styles.leadItem}>
-            <LeadTopic t={lead} date={edition.date} mine={mine(lead)} />
+            <LeadTopic t={lead} date={edition.date} mine={mine(lead)} level={level} />
           </li>
           {rest.map((t) => (
             <li key={t.rank}>
-              <TopicMini t={t} date={edition.date} mine={mine(t)} />
+              <TopicItem t={t} date={edition.date} mine={mine(t)} level={level} />
             </li>
           ))}
         </ol>

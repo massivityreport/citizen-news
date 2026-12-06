@@ -3,6 +3,7 @@ import type {
   AdminFeedbackDetail,
   AdminFeedbackPage,
   AdminSource,
+  AdminPool,
   AdminPreview,
   AdminStats,
   AdminTopicDetail,
@@ -182,6 +183,8 @@ export const api = {
   adminTopics: (params: Record<string, string>) => request<Page<AdminTopicRow>>(`/admin/topics${query(params)}`),
 
   adminStats: () => request<AdminStats>("/admin/stats"),
+
+  adminPool: () => request<AdminPool>("/admin/pool"),
 
   adminTopic: (id: number) => request<AdminTopicDetail>(`/admin/topics/${id}`),
 

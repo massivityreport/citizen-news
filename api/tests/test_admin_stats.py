@@ -55,8 +55,8 @@ def test_empty_database(admin, monkeypatch):
     assert r.status_code == 200
     assert r.headers["cache-control"] == "no-store"
     body = r.json()
-    zero = {"articles": 0, "participants": 0, "selections": 0}
-    assert body["last_24h"] == zero and body["total"] == zero
+    zero = {"articles": 0, "selections": 0}
+    assert body["last_24h"] == zero and body["total"] == zero and body["pool_now"] == 0
     assert len(body["series"]) == 30
     assert all(p["articles"] == 0 for p in body["series"])
     assert body["series"][-1]["date"] == today
@@ -116,10 +116,10 @@ def test_route_returns_aggregates_and_nothing_personal(admin, session, source):
     session.commit()
     r = admin.get(URL)
     body = r.json()
-    assert body["last_24h"] == {"articles": 1, "participants": 0, "selections": 0}
-    assert set(body) == {"last_24h", "total", "series"}
-    assert all(set(p) == {"date", "articles", "participants", "selections"} for p in body["series"])
-    assert list(body["series"][0]) == ["date", "articles", "participants", "selections"]  # contract order
+    assert body["last_24h"] == {"articles": 1, "selections": 0}
+    assert set(body) == {"last_24h", "total", "pool_now", "series"}
+    assert list(body["series"][0]) == ["date", "articles", "selections", "pool"]  # contract order
+    assert "participants" not in r.text
     assert "vote" not in r.text and "@" not in r.text  # no votes/voters of V1
 
 
@@ -132,10 +132,10 @@ def test_constant_number_of_queries(admin, session, source):
     session.commit()
     big = len(count_queries(get_engine(), lambda: admin.get(URL)))
     assert small == big
-    assert big <= 5  # 2 aggregates + the admin session check (+ margin)
+    assert big <= 7  # articles, selections, pool history, live pool + the admin session check (+ margin)
 
 
-# --- participants and selections (V2) ---------------------------------------
+# --- selections (V2) --------------------------------------------------------
 
 def selection(session, account, topic, when, day=NOW.date()):
     from app.models import Selection
@@ -154,17 +154,13 @@ def unes(session):
     return make_accounts(session, 3), [x.id for x in t]
 
 
-def test_participants_are_distinct_accounts_selections_are_rows(session, unes):
+def test_selections_are_rows(session, unes):
     (a, b, _empty), (t1, t2, t3) = unes
     selection(session, a, t1, NOW - timedelta(hours=1))
     selection(session, a, t2, NOW - timedelta(hours=2))
     selection(session, b, t1, NOW - timedelta(hours=3))
-    # an account with an empty une has no row: not a participant
     s = stats(session, NOW)
-    assert (s.total.participants, s.total.selections) == (2, 3)
-    assert (s.last_24h.participants, s.last_24h.selections) == (2, 3)
-    today = day(s, "2026-11-27")
-    assert (today.participants, today.selections) == (2, 3)
+    assert (s.total.selections, s.last_24h.selections, day(s, "2026-11-27").selections) == (3, 3, 3)
 
 
 def test_24h_window_and_series_of_selections(session, unes):
@@ -173,19 +169,9 @@ def test_24h_window_and_series_of_selections(session, unes):
     selection(session, b, t1, NOW - timedelta(hours=23), day=date(2026, 11, 26))  # in
     selection(session, b, t2, NOW - timedelta(hours=23), day=date(2026, 11, 26))
     s = stats(session, NOW)
-    assert (s.total.participants, s.total.selections) == (2, 3)
-    assert (s.last_24h.participants, s.last_24h.selections) == (1, 2)
-    assert (day(s, "2026-11-26").participants, day(s, "2026-11-26").selections) == (2, 3)  # 30 h ago is still the 26th UTC
+    assert (s.total.selections, s.last_24h.selections) == (3, 2)
+    assert day(s, "2026-11-26").selections == 3  # 30 h ago is still the 26th UTC
     assert day(s, "2026-11-27").selections == 0
-
-
-def test_same_account_on_two_days_counts_once_in_total(session, unes):
-    (a, _, _), (t1, _, _) = unes
-    selection(session, a, t1, datetime(2026, 11, 25, 10, tzinfo=UTC), day=date(2026, 11, 25))
-    selection(session, a, t1, datetime(2026, 11, 26, 10, tzinfo=UTC), day=date(2026, 11, 26))
-    s = stats(session, NOW)
-    assert (s.total.participants, s.total.selections) == (1, 2)
-    assert day(s, "2026-11-25").participants == day(s, "2026-11-26").participants == 1
 
 
 def test_route_exposes_selections_no_votes_and_constant_queries(admin, session, unes):
@@ -198,7 +184,7 @@ def test_route_exposes_selections_no_votes_and_constant_queries(admin, session, 
     session.commit()
     r = admin.get(URL)
     body = r.json()
-    assert body["last_24h"] == {"articles": 0, "participants": 1, "selections": 1}
+    assert body["last_24h"] == {"articles": 0, "selections": 1}
     assert "votes" not in r.text and "voters" not in r.text
     small = len(count_queries(get_engine(), lambda: admin.get(URL)))
     for acc in make_accounts(session, 20):
@@ -207,3 +193,28 @@ def test_route_exposes_selections_no_votes_and_constant_queries(admin, session, 
     session.commit()
     assert len(count_queries(get_engine(), lambda: admin.get(URL))) == small
     assert len(admin.get(URL).json()["series"]) == 30
+
+
+# --- pool size per day --------------------------------------------------------
+
+def pool_article(session, source, topic, n, when):
+    session.add(Article(source_id=source.id, url=f"https://p.example/{n}", title=f"P{n}", published_at=when, fetched_at=when, topic_id=topic))
+    session.flush()
+
+
+def test_pool_size_at_each_closing_and_now(session):
+    a, b = make_sources(session, "A", "B")
+    t1, t2 = Topic(title="un"), Topic(title="deux")
+    session.add_all([t1, t2])
+    session.flush()
+    # NOW = 27/11 12:00 UTC; closings at 16:00 UTC (17:00 Paris, winter)
+    pool_article(session, a, t1.id, 1, datetime(2026, 11, 25, 10, tzinfo=UTC))
+    pool_article(session, b, t1.id, 2, datetime(2026, 11, 25, 11, tzinfo=UTC))  # t1 in the pool at the closing of the 25th
+    pool_article(session, a, t2.id, 3, datetime(2026, 11, 26, 13, tzinfo=UTC))
+    pool_article(session, b, t2.id, 4, datetime(2026, 11, 26, 17, tzinfo=UTC))  # fetched after the closing of the 26th
+    s = stats(session, NOW)
+    assert day(s, "2026-11-24").pool == 0
+    assert day(s, "2026-11-25").pool == 1
+    assert day(s, "2026-11-26").pool == 0  # t1 is 29 h old; t2 had a single medium at 16:00
+    assert day(s, "2026-11-27").pool is None  # today's closing has not passed
+    assert s.pool_now == 1  # t2 (two media within 24 h); t1 is out of the window

@@ -1,28 +1,22 @@
 import { Link } from "react-router-dom";
 import { useCurrentEdition } from "../api/hooks";
-import type { CurrentEdition, Edition } from "../api/types";
-import { EditionView, TopicMini, editionPath } from "../components/EditionView";
+import type { CurrentEdition } from "../api/types";
+import { EditionView } from "../components/EditionView";
 import { EditionSkeleton, LoadError } from "../components/EditionStates";
-import { ArrowRight, ChevronRight } from "../components/icons";
+import { ArrowRight } from "../components/icons";
 import { useCountdown } from "../components/useCountdown";
 import { usePageTitle } from "../components/usePageTitle";
 import { useMyScore, usePhase, useUneCount } from "../lib/cycle";
 import { MAX_PLACES } from "../lib/draft";
-import { formatEditionDate, formatEditionShort, formatParisHour, formatRemaining, parisDate, plural } from "../lib/format";
+import { formatEditionDate, formatParisHour, formatRemaining, plural } from "../lib/format";
 import styles from "../components/Edition.module.css";
 
 const TITLE = "La une citoyenne";
-const previousDay = (date: string) => {
-  const t = Date.parse(`${date}T00:00:00Z`);
-  return Number.isNaN(t) ? "" : new Date(t - 86_400_000).toISOString().slice(0, 10);
-};
 const DAY_TITLE = "La une de ce soir se compose maintenant";
-/** Sujets de la dernière une montrés dans la journée, sous l'appel à composer. */
-const DAY_PREVIEW = 3;
 
 /**
  * Accueil, en deux temps (voir lib/cycle.ts) :
- * - la journée (4 h – 17 h) pousse la composition : compte à rebours, ma une, puis la dernière une en miniatures ;
+ * - la journée (4 h – 17 h) pousse la composition : compte à rebours, ma une, puis la dernière une en entier ;
  * - le soir (17 h – 4 h) met la une publiée en avant, façon journal ; la une de demain reste ouverte, plus discrète.
  */
 export default function HomePage() {
@@ -31,7 +25,7 @@ export default function HomePage() {
   const edition = data?.edition ?? null;
   const evening = phase === "evening" && edition !== null;
   const h1 = usePageTitle(evening ? `${TITLE} du ${formatEditionDate(edition.date)}` : TITLE);
-  const score = useMyScore(evening ? edition : null);
+  const score = useMyScore(edition);
 
   if (isPending) return <EditionSkeleton label="Chargement de la une…" />;
   if (isError && !data)
@@ -55,7 +49,13 @@ export default function HomePage() {
   return (
     <section>
       <DayHero data={data} receivedAt={dataUpdatedAt} h1Ref={h1} />
-      {edition ? <LastUne edition={edition} nextCloseAt={data.next_close_at} /> : <p className={styles.state}>La première une sera publiée à {formatParisHour(data.next_close_at)}.</p>}
+      {edition ? (
+        <div className={styles.dayUne}>
+          <EditionView edition={edition} score={score} titleLevel={2} />
+        </div>
+      ) : (
+        <p className={styles.state}>La première une sera publiée à {formatParisHour(data.next_close_at)}.</p>
+      )}
     </section>
   );
 }
@@ -118,35 +118,6 @@ function DayHero({ data, receivedAt, h1Ref }: { data: CurrentEdition; receivedAt
         <p className={styles.heroComposers}>{plural(data.composers, "citoyen a", "citoyens ont")} déjà composé leur une aujourd’hui</p>
       )}
     </div>
-  );
-}
-
-/** La dernière une publiée, en miniatures (3 sujets), sous l'appel à composer. */
-function LastUne({ edition, nextCloseAt }: { edition: Edition; nextCloseAt: string }) {
-  const shown = edition.topics.slice(0, DAY_PREVIEW);
-  const yesterday = edition.date === previousDay(parisDate(nextCloseAt));
-  return (
-    <section aria-labelledby="last-une">
-      <div className={styles.sectionHead}>
-        <h2 id="last-une">{yesterday ? "La une d’hier soir" : "La dernière une"}</h2>
-        <p>{formatEditionShort(edition.date)}</p>
-      </div>
-      {shown.length === 0 ? (
-        <p className={styles.muted}>Personne n’avait composé de une pour cette édition.</p>
-      ) : (
-        <ol className={styles.minis}>
-          {shown.map((t) => (
-            <li key={t.rank}>
-              <TopicMini t={t} date={edition.date} level={3} />
-            </li>
-          ))}
-        </ol>
-      )}
-      <Link to={editionPath(edition.date)} className={styles.seeAll}>
-        Voir {edition.topics.length > DAY_PREVIEW ? `les ${edition.topics.length} sujets` : "cette une"}
-        <ChevronRight size={16} />
-      </Link>
-    </section>
   );
 }
 

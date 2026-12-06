@@ -183,7 +183,7 @@ def public(c: Client) -> list[int]:
 
 def anonymous(c: Client, topic_ids: list[int]) -> None:
     print("Anonyme")
-    for path in ("/api/me", "/api/me/une", "/api/admin/edition/preview", "/api/admin/stats"):
+    for path in ("/api/me", "/api/me/une", "/api/admin/edition/preview", "/api/admin/stats", "/api/admin/pool"):
         c.call("GET", path, expect=401)
         ok(f"GET {path} sans session : 401")
     c.call("PUT", "/api/me/une", {"topic_ids": topic_ids[:1]}, expect=401)
@@ -226,6 +226,11 @@ def admin(base: str, password: str) -> None:
     ok("édition admin inconnue : 404")
     _, stats = a.call("GET", "/api/admin/stats", expect=200)
     check(len(stats["series"]) == 30 and {"last_24h", "total"} <= set(stats), "GET /api/admin/stats : last_24h, total, série de 30 jours")
+    _, pool = a.call("GET", "/api/admin/pool", expect=200)
+    check(
+        {"current_size", "days", "by_age", "oldest"} <= set(pool) and len(pool["days"]) == 14,
+        f"GET /api/admin/pool : {pool['current_size']} sujet(s) dans le bassin, 14 clôtures",
+    )
     _, tp = a.call("GET", "/api/admin/topics?page_size=20", expect=200)
     check({"items", "total", "page", "page_size"} <= set(tp), f"GET /api/admin/topics : {tp['total']} sujet(s)")
     check([t["approvals"] for t in tp["items"]] == sorted((t["approvals"] for t in tp["items"]), reverse=True), "sujets admin : tri par approbations par défaut")
