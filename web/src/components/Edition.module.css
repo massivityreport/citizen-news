@@ -80,6 +80,10 @@
 .more:hover { color: var(--c-text); text-decoration: underline; }
 
 .mini { padding: 1rem 0; display: flex; flex-direction: column; gap: .5rem; }
+/* Image pleine largeur, bord à bord sur téléphone comme celle du sujet n° 1 ; rien n'est réservé sans image. */
+.miniImage:empty { display: none; }
+.miniImage { margin: -1rem calc(-1 * var(--gutter)) .25rem; }
+.miniImage > div { border-radius: 0; }
 .miniTop { display: flex; gap: .75rem; align-items: flex-start; }
 .miniRank { font-family: var(--f-serif); font-size: 1.6rem; font-weight: 800; line-height: 1; width: 1.6rem; flex: none; }
 .miniText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .35rem; }
@@ -95,6 +99,8 @@
   .lead { padding-bottom: 1rem; max-width: 44rem; }
   .leadWithImage { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; max-width: none; }
   .lead > div:first-child { border-radius: var(--radius); }
+  .miniImage { margin: 0 0 .25rem; }
+  .miniImage > div { border-radius: var(--radius); }
   .lead .leadBody { padding: 0; }
   .leadTitle { font-size: 2rem; }
 }
@@ -114,12 +120,10 @@
 .heroComposers { margin: 0; font-size: .82rem; color: #d5dbe7; text-align: center; }
 @media (min-width: 48rem) { .hero { margin: 0; border-radius: var(--radius); padding: 1.5rem; } }
 
+.dayUne { margin-top: 1.5rem; }
 .sectionHead { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; border-bottom: 1px solid var(--c-primary); padding-bottom: .35rem; margin: 1.5rem 0 0; }
 .sectionHead h2 { margin: 0; font-size: .72rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
 .sectionHead p { margin: 0; font-size: .8rem; color: var(--c-muted); }
-.minis { list-style: none; margin: 0; padding: 0; }
-.minis > li { border-bottom: 1px solid var(--c-rule); }
-.seeAll { display: inline-flex; align-items: center; gap: .25rem; min-height: 2.75rem; font-size: .9rem; font-weight: 600; }
 
 .tomorrow { margin-top: 1.5rem; padding: 1rem; border: 1px solid var(--c-border); border-radius: var(--radius); background: var(--c-surface); display: flex; flex-direction: column; gap: .75rem; }
 .tomorrow p { margin: 0; font-size: .95rem; color: var(--c-text-soft); }

@@ -187,21 +187,21 @@ describe("Accueil, la journée : on pousse la composition", () => {
     expect(screen.queryByText(/déjà composé/)).toBeNull();
   });
 
-  it("la une d'hier soir en miniatures (3 au plus), puis un lien vers toute la une", async () => {
-    const topics = Array.from({ length: 5 }, (_, i) => topic({ rank: i + 1, topic_id: 10 + i, title: `Sujet ${i + 1}` }));
+  it("la dernière une en entier sous l'appel à composer, titres un niveau plus bas", async () => {
+    const topics = Array.from({ length: 5 }, (_, i) =>
+      topic({ rank: i + 1, topic_id: 10 + i, title: `Sujet ${i + 1}`, image_url: `https://img.example.org/${i}.jpg` }),
+    );
     stub(day(edition({ topics })));
     renderApp("/");
-    const section = await screen.findByRole("region", { name: "La une d’hier soir" });
-    expect(within(section).getAllByRole("article").map((a) => a.getAttribute("aria-labelledby") && a.textContent?.slice(0, 1))).toHaveLength(3);
-    expect(within(section).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Sujet 1", "Sujet 2", "Sujet 3"]);
-    expect(within(section).getAllByText("Des délais de trois mois.")).toHaveLength(3);
-    expect(within(section).getByRole("link", { name: "Voir les 5 sujets" })).toHaveAttribute("href", "/une/2026-11-26");
-  });
-
-  it("une plus ancienne qu'hier : « La dernière une »", async () => {
-    stub(day(edition({ date: "2026-11-20" })));
-    renderApp("/");
-    expect(await screen.findByRole("region", { name: "La dernière une" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "La une de ce soir se compose maintenant" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: /La une citoyenne/ })).toHaveTextContent(/jeudi 26 novembre 2026/i);
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Sujet 1", "Sujet 2", "Sujet 3", "Sujet 4", "Sujet 5"]);
+    expect(screen.getAllByText("Des délais de trois mois.")).toHaveLength(5);
+    // every topic has its full-width image, none is a thumbnail
+    for (let i = 1; i <= 5; i++) {
+      const img = within(screen.getByRole("article", { name: `Sujet ${i}` })).getByRole("img", { name: `Illustration : Sujet ${i}` });
+      expect(img.parentElement?.className).not.toMatch(/thumb/);
+    }
   });
 
   it("aucune édition encore : la première paraîtra à 17 h", async () => {
