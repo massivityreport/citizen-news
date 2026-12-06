@@ -7,7 +7,7 @@ const json = (status: number, body?: unknown, headers?: Record<string, string>) 
     headers: { "Content-Type": "application/json", ...headers },
   });
 
-type Body = { email?: string; token?: string; topic_ids?: number[] } | undefined;
+type Body = { email?: string; token?: string; topic_ids?: number[]; publication?: boolean; reminder_hour?: number | null } | undefined;
 
 const CLOSES = () => new Date(Date.now() + 2 * 3_600_000).toISOString();
 /** Thèmes de l'API (config/themes.yaml), dans l'ordre d'affichage. */
@@ -84,6 +84,17 @@ export function installMocks() {
     }
 
     switch (route) {
+      // Notifications : clé publique de démonstration (celle de l'exemple de la RFC 8291) ; rien n'est envoyé.
+      case "GET /push/config":
+        return json(200, {
+          enabled: true,
+          public_key: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+          reminder_hours: [9, 12, 16],
+        });
+      case "PUT /push/subscription":
+        return json(200, { publication: Boolean(body?.publication), reminder_hour: body?.reminder_hour ?? null });
+      case "DELETE /push/subscription":
+        return json(204);
       case "GET /admin/me":
         return json(200, { authenticated: true });
       case "GET /admin/edition/preview": {

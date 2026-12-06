@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -155,6 +156,28 @@ class EditionTopic(Base):
     approvals: Mapped[int] = mapped_column(Integer)
     proportion: Mapped[float] = mapped_column(Float)
     image_url: Mapped[str | None] = mapped_column(String(500))
+
+
+class PushSubscription(Base):
+    """A browser that accepted notifications (Web Push). `endpoint` is the capability URL of its push service: whoever
+    knows it can push to that browser, so it never leaves the server. Anonymous browsers are allowed (publication
+    alert); with an account, the reminder is skipped once the une is complete."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    endpoint: Mapped[str] = mapped_column(Text, unique=True)
+    p256dh: Mapped[str] = mapped_column(String(100))
+    auth: Mapped[str] = mapped_column(String(40))
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id", ondelete="SET NULL"), index=True)
+    publication: Mapped[bool] = mapped_column(Boolean, server_default=true())  # "la une est parue", at the closing
+    reminder_hour: Mapped[int | None] = mapped_column(SmallInteger)  # local hour (9, 12, 16) or None
+    created_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = _now()
+    # Idempotence of the worker ticks: last edition announced, last day reminded.
+    last_publication_on: Mapped[date | None] = mapped_column(Date)
+    last_reminder_on: Mapped[date | None] = mapped_column(Date)
+    failures: Mapped[int] = mapped_column(Integer, server_default="0")  # consecutive failed deliveries
 
 
 class LoginToken(Base):

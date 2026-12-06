@@ -53,6 +53,18 @@ Pour chaque entrée de flux, premier candidat valide parmi, dans l'ordre : `medi
 
 Tous les articles d'un sujet (plusieurs par média), du plus récent au plus ancien, 500 au plus : `{ "topic_id": 12, "articles": [ {"name", "url", "title", "published_at"} ] }` (même forme que `sources`). Aucun compteur. `404 {"detail": "Sujet introuvable."}` si le sujet a été supprimé (la page du sujet affiche alors les sources figées de l'édition) · `Cache-Control: public, max-age=60`.
 
+### Notifications (Web Push) — `/api/push/*`, publiques
+
+Le navigateur s'abonne auprès de son service de push (Google, Mozilla, Apple, Microsoft) avec notre clé publique VAPID, puis nous confie son abonnement. Le worker envoie, chiffré (RFC 8291) et signé (VAPID, RFC 8292) : « la une citoyenne est parue » dans la minute qui suit la clôture (une fois par édition, seulement aux abonnements antérieurs à la publication, jamais plus de 6 h après), et le rappel à l'heure choisie (9, 12 ou 16 h, heure de Paris, dans la première demi-heure, une fois par jour, tant que l'édition est ouverte ; sauté si le compte lié a déjà une une complète). Abonnement anonyme possible ; avec une session, il est lié au compte.
+
+| Route | Réponse |
+|---|---|
+| `GET /api/push/config` | `{ "enabled": bool, "public_key": "<base64url>" \| null, "reminder_hours": [9, 12, 16] }` · `Cache-Control: public, max-age=300` |
+| `PUT /api/push/subscription` | corps `{ "endpoint": "https://…", "keys": {"p256dh", "auth"}, "publication": bool, "reminder_hour": 9 \| 12 \| 16 \| null }` → `200 { "publication", "reminder_hour" }` (crée ou met à jour, clé : `endpoint`) · `422` endpoint hors des services de push connus (https, port 443), clés mal formées, heure non proposée · `503` notifications non activées (`VAPID_PRIVATE_KEY` absente) · `429` au-delà de `RATE_LIMIT_PUSH_PER_IP` (30) écritures par IP et par fenêtre |
+| `DELETE /api/push/subscription` | corps `{ "endpoint" }` → `204`, même si l'abonnement n'existe plus |
+
+L'`endpoint` est une URL-capacité (qui la connaît peut pousser vers ce navigateur) : il ne sort jamais du serveur. Un service de push qui répond `404`/`410` retire l'abonnement ; 20 échecs d'affilée aussi.
+
 ### `GET /api/topics/pool?tab=random|recent|theme&seed=<chaîne>&theme=<clé>` — public
 
 `seed` : 8 à 64 caractères `[A-Za-z0-9_-]`. Sujets du jour = au moins 2 médias distincts (`min_sources_for_front`) parmi les articles datés dans les `POOL_WINDOW_HOURS` dernières heures (24) : un sujet que plus qu'un seul média suit sort du bassin, quel que soit le nombre de médias qui l'ont couvert avant. `article_count` et `source_count` des cartes comptent, eux, tous les articles du sujet. Réponse (plafond 300 items, pas de pagination) :

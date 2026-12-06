@@ -601,3 +601,33 @@ class AiUsersOut(BaseModel):
     edition_date: date | None
     current_edition_date: date
     users: list[AiUserOut]
+
+
+# --- Notifications (Web Push) ---
+
+
+class PushConfigOut(BaseModel):
+    enabled: bool
+    public_key: str | None  # VAPID public key (applicationServerKey), base64url
+    reminder_hours: list[int]
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(min_length=1, max_length=100)
+    auth: str = Field(min_length=1, max_length=40)
+
+
+class PushSubscriptionIn(BaseModel):
+    endpoint: str = Field(min_length=1, max_length=1000)
+    keys: PushKeys
+    publication: bool = True
+    reminder_hour: Literal[9, 12, 16] | None = None
+
+
+class PushEndpoint(BaseModel):
+    endpoint: str = Field(min_length=1, max_length=1000)
+
+
+class PushPreferencesOut(BaseModel):
+    publication: bool
+    reminder_hour: int | None

@@ -97,6 +97,7 @@ Variables d'environnement (voir `.env.example`) :
 | `TRUST_PROXY` | `true` derrière un reverse proxy (défaut du compose : nginx du service `web`) : l'IP cliente est la dernière entrée de `X-Forwarded-For` (sinon l'en-tête est ignoré) |
 | `EDITION_HOUR`, `EDITION_TIMEZONE` | Heure de clôture (17) et fuseau (`Europe/Paris`) ; changement d'heure géré. **L'API et le worker doivent avoir les mêmes valeurs** (le compose les passe aux deux) |
 | `DAY_START_HOUR` | Début de la « journée » de l'accueil (4) : de cette heure à la clôture, l'accueil pousse la composition ; de la clôture à cette heure (le « soir »), il met la une publiée en avant. Lu par l'API seule |
+| `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Notifications Web Push (« la une est parue » à la clôture, rappel à 9, 12 ou 16 h si la une n'est pas complète). Désactivées sans clé ; en générer une : `python -m app.cli vapid-key`. **API et worker** : la même clé. `VAPID_SUBJECT` : `mailto:` ou URL `https:` qui identifie l'expéditeur (défaut `APP_BASE_URL`) |
 | `COMPOSERS_DISPLAY_THRESHOLD` | « N citoyens ont déjà composé » n'est affiché qu'à partir de ce nombre (50), utilisateurs IA exclus |
 | `POOL_WINDOW_HOURS` | Fenêtre du bassin, en heures (24) : un sujet y est si au moins 2 médias distincts en ont publié un article plus récent. Même remarque : API et worker |
 | `THEMES_ENABLED` | `true` : le worker classe les sujets du bassin par thème avec le modèle des utilisateurs IA (`AI_MODEL`, `AI_API_BASE`, clé du fournisseur) ; `false` par défaut |

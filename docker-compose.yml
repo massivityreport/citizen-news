@@ -52,6 +52,9 @@ services:
       RATE_LIMIT_UNE_WRITES_PER_ACCOUNT: ${RATE_LIMIT_UNE_WRITES_PER_ACCOUNT:-60}
       RATE_LIMIT_UNE_WINDOW_SECONDS: ${RATE_LIMIT_UNE_WINDOW_SECONDS:-60}
       DAY_START_HOUR: ${DAY_START_HOUR:-4}
+      # Notifications (Web Push) : désactivées sans clé (`python -m app.cli vapid-key`). Mêmes valeurs pour le worker.
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       COMPOSERS_DISPLAY_THRESHOLD: ${COMPOSERS_DISPLAY_THRESHOLD:-50}
       DEMO_SEED: ${DEMO_SEED:-false}
     ports:
@@ -92,6 +95,8 @@ services:
       EDITION_HOUR: ${EDITION_HOUR:-17}
       EDITION_TIMEZONE: ${EDITION_TIMEZONE:-Europe/Paris}
       POOL_WINDOW_HOURS: ${POOL_WINDOW_HOURS:-24}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       # Utilisateurs IA (voir api/README.md) : désactivés par défaut. La clé du fournisseur est lue par LiteLLM.
       AI_USERS_ENABLED: ${AI_USERS_ENABLED:-false}
       # Thèmes des sujets (onglet « Par thème ») : même modèle que les utilisateurs IA, désactivés par défaut.

@@ -28,6 +28,7 @@ Dans le mock, toute `POST /api/auth/verify` avec un token non vide ouvre une ses
 - `src/api/` — client typé (`client.ts`, `ApiError` avec `status`, `isUnauthorized`, `isRateLimited`, `retryAfter`), types du contrat, hooks TanStack Query.
 - `src/components/` — `Layout` (en-tête compact : logo, icône de compte, menu sandwich `SiteMenu` ; onglets La Une · Composer · Comment ça marche ; barre fixe de la journée sur téléphone), `EditionView` (la une façon journal : manchette, sujet n° 1 en grand, miniatures avec chapeau), `AccountButton`.
 - `src/lib/cycle.ts` — les deux temps de l'accueil : la journée (`day_starts_at`, 4 h, jusqu'à la clôture de 17 h) pousse la composition ; le soir met la une publiée en avant. La composition reste ouverte tout le temps.
+- `src/lib/push.ts`, `src/components/Notifications.tsx`, `public/sw.js` — notifications Web Push : permission, abonnement du navigateur, préférences (parution de la une, rappel à 9, 12 ou 16 h) ; le service worker ne fait qu'afficher les notifications (aucun cache). Sur iPhone, seulement depuis l'écran d'accueil (`manifest.webmanifest`, iOS 16.4+). Ouvert depuis le menu, la ligne de rappel de la journée et « Être prévenu à 17 h » le soir.
 - `src/pages/TopicPage.tsx` — page d'un sujet de la une (`/une/AAAA-MM-JJ/rang`) : tout ce que l'édition sait du sujet et tous ses articles (`GET /api/topics/{id}/articles`).
 - `src/pages/` — pages provisoires (titre + emplacement), chargées à la demande sauf la home.
 - `mocks/` — API simulée.

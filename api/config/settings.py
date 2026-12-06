@@ -55,6 +55,12 @@ class Settings(BaseSettings):
     # The "day" (composition put forward on the home page) starts at `day_start_hour`:00 local time and ends at the
     # closing; from the closing to that hour it is the "evening" (the published une is put forward).
     day_start_hour: int = Field(4, ge=0, le=23)
+    # Web Push notifications ("la une est parue", reminder to compose). Off without a key: generate one with
+    # `python -m app.cli vapid-key`. The subject identifies the sender to the push services (mailto: or https: URL);
+    # empty: APP_BASE_URL.
+    vapid_private_key: SecretStr | None = None
+    vapid_subject: str | None = None
+    rate_limit_push_per_ip: int = Field(30, ge=1)  # subscription writes per IP, over RATE_LIMIT_WINDOW_SECONDS
     # "N citoyens ont déjà composé" is shown only from this many citizens (AI users excluded) with a non-empty une.
     composers_display_threshold: int = Field(50, ge=0)
     # A topic is in the daily pool when one of its articles is newer than this (independent of the clustering window).
@@ -122,6 +128,14 @@ class Settings(BaseSettings):
                 "login links would be written to the logs. Set MAIL_BACKEND=smtp (and SMTP_HOST)."
             )
         return self
+
+    @property
+    def push_enabled(self) -> bool:
+        return self.vapid_private_key is not None and bool(self.vapid_private_key.get_secret_value().strip())
+
+    @property
+    def push_subject(self) -> str:
+        return self.vapid_subject or self.app_base_url
 
     @property
     def admin_password_is_default(self) -> bool:

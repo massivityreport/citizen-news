@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useLogout, useMe } from "../api/hooks";
 import { useOpenFeedback } from "./Feedback";
-import { ChevronRight, LogoutIcon, SpeechIcon } from "./icons";
+import { BellIcon, ChevronRight, LogoutIcon, SpeechIcon } from "./icons";
+import { useOpenNotifications, usePushAvailable, usePushPrefs } from "./Notifications";
 import styles from "./Layout.module.css";
 
 const LINKS = [
@@ -22,6 +23,12 @@ export function SiteMenu({ id, onClose }: { id: string; onClose: () => void }) {
   const me = useMe();
   const logout = useLogout();
   const openFeedback = useOpenFeedback();
+  const openNotifications = useOpenNotifications();
+  const pushAvailable = usePushAvailable();
+  const prefs = usePushPrefs();
+  const pushState = prefs
+    ? [prefs.publication && "17 h", prefs.reminder_hour !== null && `rappel ${prefs.reminder_hour} h`].filter(Boolean).join(" · ")
+    : "désactivées";
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -49,6 +56,23 @@ export function SiteMenu({ id, onClose }: { id: string; onClose: () => void }) {
                 </Link>
               </li>
             ))}
+            {pushAvailable && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    openNotifications();
+                  }}
+                >
+                  <span className={styles.menuItemText}>
+                    Notifications et rappel
+                    <span className={styles.menuItemState}>{pushState}</span>
+                  </span>
+                  <BellIcon size={20} />
+                </button>
+              </li>
+            )}
             <li>
               <button
                 type="button"
