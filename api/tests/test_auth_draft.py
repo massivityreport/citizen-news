@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.deps import clock
 from app.main import create_app
-from app.models.entities import Account, Edition, LoginToken, Selection
+from app.models.entities import Account, Edition, LoginToken, MediaSource, Selection
 from app.services import auth, une
 from tests.helpers import ask, make_sources, make_topic
 
@@ -165,11 +165,15 @@ def test_closed_edition_drops_the_draft_and_writes_nothing(api, mails, ids, sess
 
 
 def test_after_publication_the_draft_goes_to_the_next_edition(api, mails, ids, session):
-    api.app.dependency_overrides[clock] = lambda: datetime(2026, 11, 27, 16, 5, tzinfo=UTC)
+    after = datetime(2026, 11, 27, 16, 5, tzinfo=UTC)
+    api.app.dependency_overrides[clock] = lambda: after
     session.add(Edition(edition_date=DAY, participants=0))
+    media = list(session.scalars(select(MediaSource)))  # the two media of `ids`
+    # the pool of the 28th starts on the 27th at noon Paris: these topics are in it, the morning ones are not
+    fresh = [make_topic(session, f"F{i}", media, hours_ago=1, now=after).id for i in range(2)]
     session.commit()
-    browser, r = login(api, mails, {"topic_ids": ids[:2]})
-    assert r.json()["draft"] == {"added": 2, "ignored": 0, "conflict": None}
+    browser, r = login(api, mails, {"topic_ids": fresh + ids[:1]})
+    assert r.json()["draft"] == {"added": 2, "ignored": 1, "conflict": None}
     assert browser.get(ME).json()["edition_date"] == "2026-11-28"
 
 

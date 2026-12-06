@@ -67,7 +67,7 @@ L'`endpoint` est une URL-capacité (qui la connaît peut pousser vers ce navigat
 
 ### `GET /api/topics/pool?tab=random|recent|theme&seed=<chaîne>&theme=<clé>` — public
 
-`seed` : 8 à 64 caractères `[A-Za-z0-9_-]`. Sujets du jour = au moins 2 médias distincts (`min_sources_for_front`) parmi les articles datés dans les `POOL_WINDOW_HOURS` dernières heures (24) : un sujet que plus qu'un seul média suit sort du bassin, quel que soit le nombre de médias qui l'ont couvert avant. `article_count` et `source_count` des cartes comptent, eux, tous les articles du sujet. Réponse (plafond 300 items, pas de pagination) :
+`seed` : 8 à 64 caractères `[A-Za-z0-9_-]`. Sujets du jour = bassin de l'édition `edition_date` : au moins 2 médias distincts (`min_sources_for_front`) parmi les articles datés depuis la veille de l'édition à `POOL_START_HOUR` h (12, heure locale), et au plus jusqu'à la clôture. Début fixe : un sujet entre dans le bassin mais n'en sort pas avant la clôture ; le bassin repart avec l'édition suivante. `article_count` et `source_count` des cartes comptent, eux, tous les articles du sujet. Réponse (plafond 300 items, pas de pagination) :
 
 ```json
 { "edition_date": "2026-11-27", "closes_at": "2026-11-27T16:00:00Z", "open": true, "total": 42, "items": [ { /* TopicCard */ } ],
@@ -105,7 +105,7 @@ Toute écriture : `409 {"detail": "La clôture est passée, la une du jour n'est
 
 **Édition ciblée : une seule règle, `target_edition(session, now)`** (`services/edition_calendar.py`), utilisée par `edition_state`, l'aperçu admin, les `approvals` de `/api/admin/topics` **et** `close_due_edition`. Parmi les dates **en attente** (clôture passée, non publiées), elle vaut **la plus ancienne qui a des unes enregistrées** ; sinon **la plus récente** (édition vide, **pas d'édition fantôme** pour les jours manqués entre-temps). Un jour échu avec des unes n'est **jamais sauté** : la clôture publie la cible, puis le calendrier s'appuie sur la dernière édition publiée (les dates intermédiaires sans unes qui la précèdent ne sont plus en attente), et la cible suivante est publiée au tick d'après (une édition par minute jusqu'au rattrapage). Tant qu'une cible existe : `open: false`, ses unes enregistrées restent lisibles (`GET /api/me/une`) et aucune écriture n'est possible, même si le retard dépasse minuit ou dure plusieurs jours ; l'édition suivante s'ouvre une fois la dernière due publiée. Une date due n'est « en attente » que s'il existe déjà une édition publiée plus ancienne (tous les jours après la dernière édition publiée, dont la clôture est passée) ou, avant toute édition, si des unes sont enregistrées pour cette date (pas d'édition fantôme au premier lancement). Au premier lancement, une fois la clôture du jour passée sans rien à publier, l'édition du lendemain s'ouvre aussitôt (`edition_date` = lendemain, `open: true`) : ni édition fantôme, ni période morte jusqu'à minuit. `pending_editions(session, now)` expose ces dates (la plus ancienne d'abord) ; l'aperçu admin est donc toujours l'édition que le prochain tick publiera.
 
-**Clôture et sujets hors bassin.** `PUT /api/me/une` accepte des sujets existants hors bassin, mais la clôture ne compte que les sujets qui passent `eligible_pool` **au moment de la clôture** : les autres restent dans la une du citoyen sans rien totaliser. Les articles datés de plus d'1 h dans le futur sont ignorés pour la fenêtre du bassin. Limitation de débit sur les écritures (par compte, `429` avec `Retry-After` ; `RATE_LIMIT_UNE_WRITES_PER_ACCOUNT` par `RATE_LIMIT_UNE_WINDOW_SECONDS`, 60 par minute par défaut ; la lecture n'est pas limitée). Les écritures d'un même compte sont sérialisées (verrou sur le compte) : la limite de 10 ne peut pas être dépassée par des requêtes simultanées. Réponses `Cache-Control: no-store`. Les identifiants de `topic_ids` sont des entiers positifs (`422` sinon).
+**Clôture et sujets hors bassin.** `PUT /api/me/une` accepte des sujets existants hors bassin, mais la clôture ne compte que les sujets du bassin **de l'édition close** (`eligible_pool`, bornée à sa clôture : un worker en retard ne compte aucun article daté après) : les autres restent dans la une du citoyen sans rien totaliser. Comme un sujet ne sort pas du bassin pendant la journée, tout sujet ajouté depuis le bassin compte. Les articles datés de plus d'1 h dans le futur sont ignorés. Limitation de débit sur les écritures (par compte, `429` avec `Retry-After` ; `RATE_LIMIT_UNE_WRITES_PER_ACCOUNT` par `RATE_LIMIT_UNE_WINDOW_SECONDS`, 60 par minute par défaut ; la lecture n'est pas limitée). Les écritures d'un même compte sont sérialisées (verrou sur le compte) : la limite de 10 ne peut pas être dépassée par des requêtes simultanées. Réponses `Cache-Control: no-store`. Les identifiants de `topic_ids` sont des entiers positifs (`422` sinon).
 
 ## Éditions publiées (implémenté)
 
@@ -270,17 +270,17 @@ Page d'accueil du backoffice. Derrière la session admin (`401` sinon, y compris
 }
 ```
 
-`selections` = lignes de sélection (sujets mis en une), datées par `selections.created_at` (même fenêtre et mêmes jours UTC que les articles) ; un compte enregistre au plus une une par jour, d'où l'absence d'un compteur de participants distinct. `pool_now` = sujets dans le bassin en ce moment (`eligible_pool`). `pool` = sujets dans le bassin à la clôture de l'édition de cette date (`EDITION_HOUR`, heure locale), **reconstitué avec la règle actuelle** (`pool_history`, articles déjà récupérés à cet instant seulement) ; `null` tant que la clôture du jour n'est pas passée. Plus de `votes` ni de `voters` (V1).
+`selections` = lignes de sélection (sujets mis en une), datées par `selections.created_at` (même fenêtre et mêmes jours UTC que les articles) ; un compte enregistre au plus une une par jour, d'où l'absence d'un compteur de participants distinct. `pool_now` = sujets dans le bassin de l'édition en cours de composition (`eligible_pool`). `pool` = sujets dans le bassin à la clôture de l'édition de cette date (`EDITION_HOUR`, heure locale), **reconstitué avec la règle actuelle** (`pool_history`, articles déjà récupérés à cet instant seulement) ; `null` tant que la clôture du jour n'est pas passée. Plus de `votes` ni de `voters` (V1).
 
 - **Fenêtre « 24 h »** : glissante, `[maintenant − 24 h, maintenant]` (bornes incluses), horloge du serveur (injectable dans les tests).
 
 ### Bassin (`GET /api/admin/pool`)
 
-Suivi du bassin, derrière la session admin. Les bassins passés sont **rejoués avec la règle actuelle** (`pool_history`) à chacune des 14 dernières clôtures, avec les seuls articles déjà récupérés à cet instant ; « maintenant » est le bassin réel (`eligible_pool`). Âge d'un sujet = temps écoulé depuis son premier article. Tranches : `lt_1d` (< 1 jour), `d1_2`, `d2_4`, `d4_plus` (4 jours et plus). Nombre de requêtes constant.
+Suivi du bassin, derrière la session admin. Les bassins passés sont **rejoués avec la règle actuelle** (`pool_history`) à chacune des 14 dernières clôtures, avec les seuls articles déjà récupérés à cet instant ; « maintenant » est le bassin réel de l'édition en cours de composition (`eligible_pool`). Âge d'un sujet = temps écoulé depuis son premier article. Tranches : `lt_1d` (< 1 jour), `d1_2`, `d2_4`, `d4_plus` (4 jours et plus). Nombre de requêtes constant.
 
 ```json
 {
-  "now": "…Z", "window_hours": 24, "min_sources": 2, "current_size": 61,
+  "now": "…Z", "start_hour": 12, "min_sources": 2, "current_size": 61,
   "days": [{"edition_date": "2026-12-05", "closes_at": "…Z", "pool": 61, "entered": 48, "stayed": 13, "left": 66,
             "ages": {"lt_1d": 41, "d1_2": 12, "d2_4": 5, "d4_plus": 3}}],
   "by_age": [{"bucket": "d4_plus", "topics": 3, "avg_articles": 17.6, "avg_sources": 7.6, "avg_window_articles": 3.3, "avg_window_sources": 2.7}],
@@ -290,7 +290,7 @@ Suivi du bassin, derrière la session admin. Les bassins passés sont **rejoués
 }
 ```
 
-`days` : du plus ancien au plus récent ; `entered` / `stayed` / `left` par rapport à la clôture précédente. `by_age`, `oldest` (25 au plus, les plus anciens d'abord) et `oldest_articles` (articles datés dans la fenêtre des 5 plus anciens) portent sur le bassin actuel ; `window_*` = articles et médias datés dans la fenêtre du bassin ; `days_in_pool` = nombre des 14 clôtures où le sujet était dans le bassin.
+`days` : du plus ancien au plus récent ; `entered` / `stayed` / `left` par rapport à la clôture précédente. `by_age`, `oldest` (25 au plus, les plus anciens d'abord) et `oldest_articles` (articles datés dans la fenêtre des 5 plus anciens) portent sur le bassin actuel ; `window_*` = articles et médias datés depuis le début du bassin (la veille à `start_hour` h) ; `days_in_pool` = nombre des 14 clôtures où le sujet était dans le bassin.
 - **Articles** : comptés selon la date d'**ingestion** (`articles.fetched_at`, posée à l'insertion, jamais modifiée), pas la date de publication.
 - **`series`** : exactement 30 entrées, un jour UTC chacune, de J−29 à aujourd'hui **compris** (aujourd'hui est une journée UTC partielle), ordre croissant, jours vides à `0`. Les éléments plus anciens ne figurent pas dans la série mais sont comptés dans `total`.
 - Calculé en base par des requêtes agrégées (nombre constant, quel que soit le volume) ; index `ix_articles_fetched_at` (migration 0008).

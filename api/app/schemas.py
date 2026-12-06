@@ -349,8 +349,8 @@ class AdminPoolAgeRow(BaseModel):
     topics: int
     avg_articles: float
     avg_sources: float
-    avg_window_articles: float  # articles dated within the pool window
-    avg_window_sources: float  # distinct media within the pool window
+    avg_window_articles: float  # articles dated since the pool start (the day before at POOL_START_HOUR)
+    avg_window_sources: float  # distinct media since the pool start
 
 
 class AdminPoolTopic(BaseModel):
@@ -360,8 +360,8 @@ class AdminPoolTopic(BaseModel):
     age_hours: float
     article_count: int
     source_count: int
-    window_articles: int
-    window_sources: int
+    window_articles: int  # since the pool start
+    window_sources: int  # since the pool start
     days_in_pool: int  # displayed closings at which it was in the pool
 
 
@@ -375,13 +375,13 @@ class AdminPoolArticle(BaseModel):
 
 class AdminPool(BaseModel):
     now: datetime
-    window_hours: int
+    start_hour: int  # the pool of edition D counts the articles dated from D-1 at this hour (local time)
     min_sources: int
     current_size: int
     days: list[AdminPoolDay]  # oldest first
     by_age: list[AdminPoolAgeRow]  # current pool
     oldest: list[AdminPoolTopic]  # current pool, oldest first
-    oldest_articles: list[AdminPoolArticle]  # window articles of the oldest topics
+    oldest_articles: list[AdminPoolArticle]  # articles since the pool start of the oldest topics
 
 
 class AdminTopicArticle(BaseModel):

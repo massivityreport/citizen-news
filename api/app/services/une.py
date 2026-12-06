@@ -151,7 +151,7 @@ def add_topic(session: Session, account_id: int, topic_id: int, now: datetime) -
     if topic_id not in current:
         if topic_id not in _existing(session, [topic_id]):
             _fail(session, TopicNotFound())
-        if not eligible_pool(session, now, [topic_id]):
+        if not eligible_pool(session, now, [topic_id], edition_date=state.edition_date):
             _fail(session, TopicNotInPool())
         if len(current) >= MAX_UNE_TOPICS:
             _fail(session, UneFull())
@@ -202,7 +202,7 @@ def merge(session: Session, account_id: int, topic_ids: list[int], now: datetime
     `ignored` = topics unknown, out of the pool, or that no longer fit; topics already in the une count for nothing."""
     topic_ids = dedupe(topic_ids)
     state, current = _begin_write(session, account_id, now)
-    in_pool = {e.topic_id for e in eligible_pool(session, now, topic_ids)} if topic_ids else set()
+    in_pool = {e.topic_id for e in eligible_pool(session, now, topic_ids, edition_date=state.edition_date)} if topic_ids else set()
     candidates = [t for t in topic_ids if t not in current]
     ignored = sum(1 for t in candidates if t not in in_pool)
     fitting = [t for t in candidates if t in in_pool]
@@ -237,7 +237,7 @@ def draft_conflict(session: Session, account_id: int, topic_ids: list[int], now:
     if not current:
         return None
     candidates = [t for t in dedupe(topic_ids) if t not in current]
-    in_pool = {e.topic_id for e in eligible_pool(session, now, candidates)} if candidates else set()
+    in_pool = {e.topic_id for e in eligible_pool(session, now, candidates, edition_date=state.edition_date)} if candidates else set()
     usable = [t for t in candidates if t in in_pool]
     if not usable:
         return None

@@ -51,7 +51,7 @@ def scene(session, media):
     a, b, c, d = media
     old = topic(session, "ancien relancé", (a, at(22, 10)), (b, at(22, 11)), (c, at(26, 20)), (d, at(27, 8)))
     fresh = topic(session, "frais", (a, at(27, 9)), (b, at(27, 10)))
-    gone = topic(session, "parti", (a, at(25, 14)), (b, at(25, 15)), (c, at(26, 18)))  # one medium in the window now
+    gone = topic(session, "parti", (a, at(25, 14)), (b, at(25, 15)), (c, at(26, 18)))  # one medium since the 26th at noon
     return old, fresh, gone
 
 
@@ -73,15 +73,15 @@ def test_history_turnover_and_ages(session, scene):
     assert by["2026-11-22"].ages.lt_1d == 1
     assert (by["2026-11-23"].pool, by["2026-11-23"].left) == (0, 1)
     assert (by["2026-11-25"].pool, by["2026-11-25"].entered) == (1, 1)
-    # at the closing of the 26th "parti" has left (its media are 25 h old, the 18:00 article is one medium) and
-    # "ancien relancé" is not back yet (its 20:00 article was not fetched)
-    assert (by["2026-11-26"].pool, by["2026-11-26"].stayed, by["2026-11-26"].left) == (0, 0, 1)
+    # the pool of the 26th starts on the 25th at noon Paris: "parti" (two media at 14:00 and 15:00 UTC) is still in
+    # it; "ancien relancé" is not back yet (its 20:00 article was not fetched)
+    assert (by["2026-11-26"].pool, by["2026-11-26"].stayed, by["2026-11-26"].left) == (1, 1, 0)
 
 
 def test_current_pool_ages_and_oldest(session, scene):
     old, fresh, gone = scene
     r = pool_report(session, NOW)
-    assert r.current_size == 2 and (r.window_hours, r.min_sources) == (24, 2)
+    assert r.current_size == 2 and (r.start_hour, r.min_sources) == (12, 2)
     assert [row.bucket for row in r.by_age] == ["lt_1d", "d4_plus"]
     revived = next(row for row in r.by_age if row.bucket == "d4_plus")
     assert (revived.topics, revived.avg_articles, revived.avg_sources, revived.avg_window_articles, revived.avg_window_sources) == (1, 4, 4, 2, 2)
@@ -113,7 +113,7 @@ def test_route_and_constant_number_of_queries(admin, session, media):
     topic(session, "t", (a, at(27, 9)), (b, at(27, 10)))
     session.commit()
     body = admin.get(URL).json()
-    assert set(body) == {"now", "window_hours", "min_sources", "current_size", "days", "by_age", "oldest", "oldest_articles"}
+    assert set(body) == {"now", "start_hour", "min_sources", "current_size", "days", "by_age", "oldest", "oldest_articles"}
     assert set(body["days"][0]["ages"]) == {"lt_1d", "d1_2", "d2_4", "d4_plus"}
     small = len(count_queries(get_engine(), lambda: admin.get(URL)))
     for i in range(30):

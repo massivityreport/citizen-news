@@ -49,7 +49,7 @@ describe("Comment ça marche", () => {
     expect(within(main).getByRole("heading", { level: 3, name: "Par thème" })).toBeInTheDocument();
   });
 
-  it("contenu : 17 h Paris, heure locale, 24 h, 2 médias, thèmes, graine, départage, compteurs, limites", async () => {
+  it("contenu : 17 h Paris, heure locale, veille à midi, 2 médias, thèmes, graine, départage, compteurs, limites", async () => {
     stubFetch(routes(current()));
     renderApp("/comment-ca-marche");
     await screen.findByRole("heading", { level: 1 });
@@ -57,7 +57,9 @@ describe("Comment ça marche", () => {
     expect(text).toMatch(/jusqu’à 17 h/i);
     expect(text).toMatch(/dix sujets/);
     expect(text).toMatch(/au moins 2 médias/);
-    expect(text).toMatch(/dernières 24 heures/);
+    expect(text).toMatch(/depuis la veille à\s+midi/);
+    expect(text).toMatch(/ne quitte jamais la liste/);
+    expect(text).not.toMatch(/24 heures/);
     expect(text).toMatch(/graine/);
     expect(text).toMatch(/aucune pondération/i);
     expect(text).toMatch(/un thème parmi huit/);

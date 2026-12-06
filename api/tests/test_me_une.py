@@ -232,7 +232,7 @@ def test_last_second_is_still_open(client, logged, pool_ids):
     assert put(logged, pool_ids[0]).status_code == 200
 
 
-def test_after_publication_the_une_restarts_empty_for_the_next_edition(client, logged, session, pool_ids):
+def test_after_publication_the_une_restarts_empty_for_the_next_edition(client, logged, session, pool_ids, media):
     put(logged, pool_ids[0])
     client.app.dependency_overrides[clock] = lambda: datetime(2026, 11, 27, 16, 30, tzinfo=UTC)
     assert put(logged, pool_ids[1]).status_code == 409  # publication period: late worker
@@ -240,7 +240,11 @@ def test_after_publication_the_une_restarts_empty_for_the_next_edition(client, l
     session.commit()
     body = logged.get(UNE).json()
     assert body == {"edition_date": "2026-11-28", "closes_at": "2026-11-28T16:00:00Z", "open": True, "topic_ids": [], "last_added_at": None}
-    assert put(logged, pool_ids[1]).json()["topic_ids"] == [pool_ids[1]]
+    # the pool of the 28th starts on the 27th at noon Paris: a morning topic is not in it any more
+    assert put(logged, pool_ids[1]).status_code == 422
+    fresh = make_topic(session, "après midi", media, hours_ago=1, now=datetime(2026, 11, 27, 16, 30, tzinfo=UTC))
+    session.commit()
+    assert put(logged, fresh.id).json()["topic_ids"] == [fresh.id]
     # yesterday's une is untouched
     assert session.scalars(select(Selection.topic_id).where(Selection.edition_date == DAY)).all() == [pool_ids[0]]
 

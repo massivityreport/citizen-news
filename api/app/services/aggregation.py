@@ -2,8 +2,9 @@
 
 `aggregate` writes nothing. For an edition day it computes
 - the participants: accounts with at least one topic in their une for that day (an empty une has no row),
-- the score of every topic that is eligible AT THAT MOMENT (`eligible_pool(session, now)`: a topic that left the
-  pool does not count, even if it is in some unes) = number of accounts that have it; only scores >= 1 are ranked,
+- the score of every topic in the pool of THAT edition (`eligible_pool(..., edition_date=edition_date)`, bounded by
+  its closing: a late closing counts nothing dated after it; a topic out of the pool does not count, even if it
+  is in some unes) = number of accounts that have it; only scores >= 1 are ranked,
 - the ranking: score desc, then source_count desc, then updated_at desc (most recent first), then id asc
   (deterministic); the first `top` form the une, the next `extra` the "next" list of the admin preview,
 - the tie information: groups of topics with the same score, the criterion that ordered them, and whether the
@@ -98,7 +99,7 @@ def _iso(value: datetime | None) -> str | None:
 
 
 def aggregate(session: Session, edition_date: date, now: datetime, *, top: int = MAX_UNE_TOPICS, extra: int = 10) -> Aggregation:
-    pool = {e.topic_id: e for e in eligible_pool(session, now)}
+    pool = {e.topic_id: e for e in eligible_pool(session, now, edition_date=edition_date)}
     # Participants and scores come from ONE statement (one snapshot): a concurrent write can never give a score
     # above the number of participants. GROUPING SETS: one row per topic, plus the grand total (topic_id NULL),
     # which is the number of distinct accounts with a non-empty une (it exists even with no selection: 0).

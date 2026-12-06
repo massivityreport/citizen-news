@@ -93,7 +93,8 @@ def test_tie_broken_by_updated_at_then_id(session, media):
     assert ids(r.ranking) == [recent.id, old.id] and r.ties[0].broken_by == "updated_at"
 
     # Same media count and same updated_at: the smaller id wins.
-    x, y = topic(session, media, "x", hours_ago=2), topic(session, media, "y", hours_ago=2)
+    # (edition of the 26th: dated within its pool, before its closing)
+    x, y = topic(session, media, "x", hours_ago=30.5), topic(session, media, "y", hours_ago=30.5)
     y.updated_at = x.updated_at
     session.commit()
     unes(session, {x.id: 1, y.id: 1}, day=date(2026, 11, 26))

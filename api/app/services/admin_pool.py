@@ -2,7 +2,9 @@
 
 The past pools are REPLAYED with today's rule (`pool.pool_history`) at each edition closing, counting only the
 articles already fetched at that moment: after a rule change, the history shows what the new rule would have
-given, not what citizens saw. "Now" is the live pool (`eligible_pool`).
+given, not what citizens saw. "Now" is the live pool of the edition being composed (`eligible_pool`,
+`composing_edition`). "Window" figures count the articles dated since the pool start (the day before at
+POOL_START_HOUR).
 
 Age of a topic = time since its first article (published_at, else fetched_at) among the articles known then.
 A constant number of queries whatever the number of days or topics.
@@ -18,8 +20,8 @@ from sqlalchemy.orm import Session
 
 from app.models.entities import Article, MediaSource, Topic
 from app.schemas import AdminPool, AdminPoolAgeRow, AdminPoolAges, AdminPoolArticle, AdminPoolDay, AdminPoolTopic
-from app.services.edition_calendar import closing_time
-from app.services.pool import ARTICLE_DAY, FUTURE_TOLERANCE, eligible_pool, in_window, pool_history
+from app.services.edition_calendar import closing_time, composing_edition
+from app.services.pool import ARTICLE_DAY, eligible_pool, in_window, pool_bounds, pool_history
 from config.clustering import load_clustering_params
 from config.settings import get_settings
 
@@ -44,7 +46,7 @@ def closings(now: datetime, days: int) -> list[tuple[date, datetime]]:
 
 @dataclass
 class _Facts:
-    """What was known of a topic at an instant: its articles fetched by then."""
+    """What was known of a topic at an instant: its articles fetched by then ("window": dated within the pool bounds)."""
 
     first: datetime | None = None
     articles: int = 0
@@ -53,8 +55,7 @@ class _Facts:
     window_media: set[int] = field(default_factory=set)
 
 
-def _facts(rows, topic_id: int, at: datetime) -> _Facts:
-    window_start = at - timedelta(hours=get_settings().pool_window_hours)
+def _facts(rows, topic_id: int, at: datetime, bounds: tuple[datetime, datetime] | None = None) -> _Facts:
     f = _Facts()
     for day, source_id, fetched_at in rows[topic_id]:
         if fetched_at > at:
@@ -62,7 +63,7 @@ def _facts(rows, topic_id: int, at: datetime) -> _Facts:
         f.first = day if f.first is None else min(f.first, day)
         f.articles += 1
         f.media.add(source_id)
-        if window_start <= day <= at + FUTURE_TOLERANCE:
+        if bounds is not None and bounds[0] <= day <= bounds[1]:
             f.window_articles += 1
             f.window_media.add(source_id)
     return f
@@ -72,8 +73,10 @@ def pool_report(session: Session, now: datetime | None = None) -> AdminPool:
     now = (now or datetime.now(UTC)).astimezone(UTC)
     # One closing more than displayed: the first displayed day is compared with the day before.
     snaps = closings(now, HISTORY_DAYS + 1)
-    history = pool_history(session, [c for _, c in snaps])
-    current = {e.topic_id for e in eligible_pool(session, now)}
+    history = pool_history(session, snaps)
+    edition = composing_edition(now)
+    bounds = pool_bounds(edition, now)
+    current = {e.topic_id for e in eligible_pool(session, now, edition_date=edition)}
 
     topic_ids = set(current).union(*history.values()) if history else set(current)
     rows: dict[int, list[tuple[datetime, int, datetime]]] = defaultdict(list)
@@ -105,7 +108,7 @@ def pool_report(session: Session, now: datetime | None = None) -> AdminPool:
             )
         )
 
-    facts = {t: _facts(rows, t, now) for t in current}
+    facts = {t: _facts(rows, t, now, bounds) for t in current}
     by_bucket: dict[str, list[_Facts]] = defaultdict(list)
     for t, f in facts.items():
         by_bucket[bucket_of(now - f.first if f.first else timedelta(0))].append(f)
@@ -147,7 +150,7 @@ def pool_report(session: Session, now: datetime | None = None) -> AdminPool:
         found = session.execute(
             select(Article.topic_id, ARTICLE_DAY, MediaSource.name, Article.title, Article.url)
             .join(MediaSource, MediaSource.id == Article.source_id)
-            .where(Article.topic_id.in_(detail_ids), Article.fetched_at <= now, in_window(now))
+            .where(Article.topic_id.in_(detail_ids), Article.fetched_at <= now, in_window(*bounds))
         ).all()
         articles = [
             AdminPoolArticle(topic_id=t, date=day, media=media, title=title, url=url)
@@ -156,7 +159,7 @@ def pool_report(session: Session, now: datetime | None = None) -> AdminPool:
 
     return AdminPool(
         now=now,
-        window_hours=get_settings().pool_window_hours,
+        start_hour=get_settings().pool_start_hour,
         min_sources=load_clustering_params().min_sources_for_front,
         current_size=len(current),
         days=days,

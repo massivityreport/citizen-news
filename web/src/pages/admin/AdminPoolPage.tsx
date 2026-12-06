@@ -67,8 +67,8 @@ function PoolReport({ data }: { data: AdminPool }) {
   return (
     <>
       <p className={styles.muted} style={{ margin: 0 }}>
-        Un sujet est dans le bassin quand au moins {data.min_sources} médias différents en ont parlé dans les {data.window_hours} dernières
-        heures. Âge d’un sujet : temps écoulé depuis son premier article. Les jours passés sont reconstitués <strong>avec la règle actuelle</strong>,
+        Un sujet est dans le bassin d’une édition quand au moins {data.min_sources} médias différents en ont parlé depuis la veille à{" "}
+        {data.start_hour} h. Un sujet n’en sort donc pas pendant la journée. Âge d’un sujet : temps écoulé depuis son premier article. Les jours passés sont reconstitués <strong>avec la règle actuelle</strong>,
         à l’heure de clôture, avec les seuls articles déjà récupérés à ce moment-là.
       </p>
       <dl className={styles.stats}>
@@ -133,8 +133,8 @@ function PoolReport({ data }: { data: AdminPool }) {
         <div className={styles.tableWrap}>
           <table className={styles.table}>
             <caption>
-              Taille moyenne des sujets selon leur âge. « Sur {data.window_hours} h » : articles et médias datés dans la fenêtre du bassin, ce qui
-              garde un sujet dans le bassin.
+              Taille moyenne des sujets selon leur âge. « Depuis la veille » : articles et médias datés depuis la veille à {data.start_hour} h,
+              ce qui fait entrer un sujet dans le bassin.
             </caption>
             <thead>
               <tr>
@@ -142,8 +142,8 @@ function PoolReport({ data }: { data: AdminPool }) {
                 <th scope="col">Sujets</th>
                 <th scope="col">Articles (moyenne)</th>
                 <th scope="col">Médias (moyenne)</th>
-                <th scope="col">Articles sur {data.window_hours} h (moyenne)</th>
-                <th scope="col">Médias sur {data.window_hours} h (moyenne)</th>
+                <th scope="col">Articles depuis la veille (moyenne)</th>
+                <th scope="col">Médias depuis la veille (moyenne)</th>
               </tr>
             </thead>
             <tbody>
@@ -177,8 +177,8 @@ function PoolReport({ data }: { data: AdminPool }) {
                   <th scope="col">Âge</th>
                   <th scope="col">Articles</th>
                   <th scope="col">Médias</th>
-                  <th scope="col">Articles sur {data.window_hours} h</th>
-                  <th scope="col">Médias sur {data.window_hours} h</th>
+                  <th scope="col">Articles depuis la veille</th>
+                  <th scope="col">Médias depuis la veille</th>
                   <th scope="col">Clôtures</th>
                 </tr>
               </thead>
@@ -208,11 +208,11 @@ function PoolReport({ data }: { data: AdminPool }) {
 
       {detailed.length > 0 && (
         <>
-          <h2>Ce qui garde les plus anciens sujets dans le bassin</h2>
+          <h2>Ce qui a fait entrer les plus anciens sujets dans le bassin</h2>
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <caption>
-                Articles des {detailed.length} sujets les plus anciens datés dans les {data.window_hours} dernières heures.
+                Articles des {detailed.length} sujets les plus anciens datés depuis la veille à {data.start_hour} h.
               </caption>
               <thead>
                 <tr>

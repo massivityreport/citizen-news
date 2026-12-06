@@ -3,7 +3,8 @@
 Everything is computed by the database: aggregate queries whatever the volume, never a table loaded in
 memory. Days are UTC calendar days (`admin_topics.day_bucket`). Selections = selection rows (topics put in a une),
 dated by `selections.created_at`. Pool = topics in the pool at the edition closing of that date, replayed with
-today's rule (`pool.pool_history`); None while that closing has not passed.
+today's rule (`pool.pool_history`); None while that closing has not passed. `pool_now`: the pool of the edition
+being composed (`composing_edition`).
 """
 
 from datetime import UTC, datetime, timedelta
@@ -14,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.models.entities import Article, Selection
 from app.schemas import AdminStats, AdminStatsCounts, AdminStatsDay
 from app.services.admin_topics import day_bucket, utc_midnight
-from app.services.edition_calendar import closing_time
+from app.services.edition_calendar import closing_time, composing_edition
 from app.services.pool import eligible_pool, pool_history
 
 SERIES_DAYS = 30
@@ -47,7 +48,7 @@ def stats(session: Session, now: datetime | None = None) -> AdminStats:
 
     days = [first + timedelta(days=n) for n in range(SERIES_DAYS)]
     closes = {d: c for d in days if (c := closing_time(d)) <= now}
-    pools = pool_history(session, list(closes.values()))
+    pools = pool_history(session, list(closes.items()))
     series = [
         AdminStatsDay(
             date=d.isoformat(),
@@ -60,6 +61,6 @@ def stats(session: Session, now: datetime | None = None) -> AdminStats:
     return AdminStats(
         last_24h=AdminStatsCounts(articles=articles_24h, selections=sel_24h),
         total=AdminStatsCounts(articles=articles_total, selections=sel_total),
-        pool_now=len(eligible_pool(session, now)),
+        pool_now=len(eligible_pool(session, now, edition_date=composing_edition(now))),
         series=series,
     )

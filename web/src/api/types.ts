@@ -223,7 +223,8 @@ export type AgeBucket = "lt_1d" | "d1_2" | "d2_4" | "d4_plus";
 /** Suivi du bassin : historiques rejoués avec la règle actuelle, à chaque clôture. */
 export interface AdminPool {
   now: string;
-  window_hours: number;
+  /** Le bassin de l’édition du jour J compte les articles datés depuis J-1 à cette heure (heure locale). */
+  start_hour: number;
   min_sources: number;
   current_size: number;
   /** Du plus ancien au plus récent. */
