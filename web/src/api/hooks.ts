@@ -219,6 +219,13 @@ export function useAdminStats() {
   return useQuery({ queryKey: adminStatsKey, queryFn: api.adminStats, staleTime: 60_000, refetchOnWindowFocus: false });
 }
 
+export const adminPoolKey = ["admin", "pool"] as const;
+
+/** Suivi du bassin : même politique que l’accueil (bouton « Actualiser »). */
+export function useAdminPool() {
+  return useQuery({ queryKey: adminPoolKey, queryFn: api.adminPool, staleTime: 60_000, refetchOnWindowFocus: false });
+}
+
 
 // Avis (backoffice). Le compteur de non lus vit sous sa propre clé : l'onglet l'affiche sur toutes les pages admin.
 export const adminFeedbackKey = ["admin", "feedback"] as const;

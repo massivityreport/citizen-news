@@ -53,17 +53,24 @@ def test_pool_is_public_and_empty_pool_is_fine(pooled):
 
 
 def test_eligibility_window_24h_and_two_distinct_media(pooled, session, media):
-    a, b, c, *_ = media
+    a, b, c, d, _ = media
     fresh = make_topic(session, "frais", [a, b], hours_ago=23, now=NOW)
     old = make_topic(session, "vieux", [a, b], hours_ago=25, now=NOW)  # inside the 48 h clustering window, outside the pool
     mono = make_topic(session, "un seul média", [a], hours_ago=1, now=NOW)
     make_article(session, a, "bis", "Encore un", hours_ago=2, now=NOW, topic_id=mono.id)  # 2 articles, 1 medium
-    # one fresh article is enough even if the other media's articles are older
-    mixed = make_topic(session, "mixte", [a, b], hours_ago=30, now=NOW)
-    make_article(session, c, "frais", "Récent", hours_ago=1, now=NOW, topic_id=mixed.id)
+    # the media count only within the window: one outlet still following an older story is not enough...
+    followed = make_topic(session, "suivi par un seul", [a, b], hours_ago=30, now=NOW)
+    make_article(session, c, "frais", "Récent", hours_ago=1, now=NOW, topic_id=followed.id)
+    make_article(session, c, "frais2", "Encore", hours_ago=2, now=NOW, topic_id=followed.id)
+    # ...two media in the window bring it back, whatever its age
+    revived = make_topic(session, "relancé", [a, b], hours_ago=30, now=NOW)
+    make_article(session, c, "r1", "Rebond", hours_ago=1, now=NOW, topic_id=revived.id)
+    make_article(session, d, "r2", "Rebond aussi", hours_ago=20, now=NOW, topic_id=revived.id)
     session.commit()
-    assert set(ids(pool(pooled))) == {fresh.id, mixed.id}
-    assert old.id not in ids(pool(pooled))
+    assert set(ids(pool(pooled))) == {fresh.id, revived.id}
+    # the card still counts all the topic's articles and media
+    card = next(i for i in pool(pooled).json()["items"] if i["id"] == revived.id)
+    assert (card["article_count"], card["source_count"]) == (4, 4)
 
 
 def test_article_without_published_at_uses_fetched_at(pooled, session, media):
@@ -250,7 +257,9 @@ def test_eligible_pool_single_aggregated_query_and_topic_filter(session, media):
 def test_future_dated_articles_do_not_keep_a_topic_in_the_pool(pooled, session, media):
     stale = make_topic(session, "vieux", media[:2], hours_ago=30, now=NOW)
     make_article(session, media[2], "futur", "Date folle", hours_ago=-72, now=NOW, topic_id=stale.id)  # 3 days ahead
+    make_article(session, media[3], "futur2", "Date folle aussi", hours_ago=-72, now=NOW, topic_id=stale.id)
     ok = make_topic(session, "ok", media[:2], hours_ago=30, now=NOW)
-    make_article(session, media[2], "bientot", "Horloge en avance", hours_ago=-0.5, now=NOW, topic_id=ok.id)  # within 1 h: kept
+    make_article(session, media[2], "bientot", "Horloge en avance", hours_ago=-0.5, now=NOW, topic_id=ok.id)  # within 1 h: counted
+    make_article(session, media[3], "bientot2", "Horloge en avance", hours_ago=-0.9, now=NOW, topic_id=ok.id)
     session.commit()
     assert ids(pool(pooled)) == [ok.id]

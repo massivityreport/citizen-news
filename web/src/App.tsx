@@ -18,6 +18,7 @@ const AdminHomePage = lazy(() => import("./pages/admin/AdminPages").then((m) => 
 const AdminSourcesPage = lazy(() => import("./pages/admin/AdminSourcesPage"));
 const AdminArticlesPage = lazy(() => import("./pages/admin/AdminArticlesPage"));
 const AdminTopicsPage = lazy(() => import("./pages/admin/AdminTopicsPage"));
+const AdminPoolPage = lazy(() => import("./pages/admin/AdminPoolPage"));
 const AdminTopicDetailPage = lazy(() => import("./pages/admin/AdminTopicDetailPage"));
 const AdminEditionsPage = lazy(() => import("./pages/admin/AdminEditionsPage"));
 const AdminEditionDetailPage = lazy(() => import("./pages/admin/AdminEditionDetailPage"));
@@ -36,6 +37,7 @@ export function AppRoutes() {
           <Route path="articles" element={<AdminArticlesPage />} />
           <Route path="sujets" element={<AdminTopicsPage />} />
           <Route path="sujets/:id" element={<AdminTopicDetailPage />} />
+          <Route path="bassin" element={<AdminPoolPage />} />
           <Route path="editions" element={<AdminEditionsPage />} />
           <Route path="editions/:date" element={<AdminEditionDetailPage />} />
           <Route path="avis" element={<AdminFeedbackPage />} />

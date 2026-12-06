@@ -12,6 +12,7 @@ const TABS = [
   { to: "/admin/sources", label: "Sources", end: false },
   { to: "/admin/articles", label: "Articles", end: false },
   { to: "/admin/sujets", label: "Sujets", end: false },
+  { to: "/admin/bassin", label: "Bassin", end: false },
   { to: "/admin/editions", label: "Éditions", end: false },
   { to: "/admin/apercu", label: "Aperçu de la une", end: false },
   { to: "/admin/avis", label: "Avis", end: false },

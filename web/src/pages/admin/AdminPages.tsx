@@ -9,13 +9,14 @@ const number = new Intl.NumberFormat("fr-FR");
 const TILES: { label: string; value: (s: AdminStats) => number }[] = [
   { label: "Articles (24 h)", value: (s) => s.last_24h.articles },
   { label: "Articles (total)", value: (s) => s.total.articles },
-  { label: "Participants (24 h)", value: (s) => s.last_24h.participants },
-  { label: "Participants (total)", value: (s) => s.total.participants },
   { label: "Unes enregistrées (24 h)", value: (s) => s.last_24h.selections },
   { label: "Unes enregistrées (total)", value: (s) => s.total.selections },
+  { label: "Sujets dans le bassin (maintenant)", value: (s) => s.pool_now },
 ];
 
-const CURVES: { key: "articles" | "participants" | "selections"; title: string; yLabel: string; description: string }[] = [
+type Day = AdminStats["series"][number];
+
+const CURVES: { key: "articles" | "pool" | "selections"; title: string; yLabel: string; description: string }[] = [
   {
     key: "articles",
     title: "Articles ingérés par jour",
@@ -23,10 +24,11 @@ const CURVES: { key: "articles" | "participants" | "selections"; title: string; 
     description: "Articles récupérés ce jour-là (date d’ingestion).",
   },
   {
-    key: "participants",
-    title: "Participants par jour",
-    yLabel: "Participants par jour",
-    description: "Comptes ayant une une non vide ce jour-là. Un même compte compte une fois par jour : on ne peut pas additionner les jours.",
+    key: "pool",
+    title: "Sujets dans le bassin, par jour",
+    yLabel: "Sujets dans le bassin",
+    description:
+      "Taille du bassin à la clôture de l’édition de ce jour-là, reconstituée avec la règle actuelle. Aujourd’hui n’apparaît qu’après la clôture. Détail dans l’onglet Bassin.",
   },
   {
     key: "selections",
@@ -35,6 +37,12 @@ const CURVES: { key: "articles" | "participants" | "selections"; title: string; 
     description: "Unes enregistrées ce jour-là (une par compte et par jour au plus).",
   },
 ];
+
+/** Points d’une courbe : les jours sans valeur (bassin avant la clôture) sont omis ; vide si tout est à 0. */
+function points(series: Day[], key: (typeof CURVES)[number]["key"]) {
+  const known = series.flatMap((d) => (d[key] === null ? [] : [{ date: d.date, value: d[key] as number }]));
+  return known.every((p) => p.value === 0) ? [] : known;
+}
 
 /** Accueil du backoffice : chiffres clés et courbes sur 30 jours (jours en UTC). */
 export function AdminHomePage() {
@@ -84,7 +92,6 @@ export function AdminHomePage() {
 
           <h2>Les 30 derniers jours</h2>
           {CURVES.map((c) => {
-            const empty = data.series.every((d) => d[c.key] === 0);
             return (
               <div key={c.key} className={styles.section}>
                 <p style={{ margin: 0 }}>
@@ -100,7 +107,7 @@ export function AdminHomePage() {
                     {
                       id: c.key,
                       label: c.title,
-                      points: empty ? [] : data.series.map((d) => ({ date: d.date, value: d[c.key] })),
+                      points: points(data.series, c.key),
                     },
                   ]}
                 />

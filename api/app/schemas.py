@@ -310,21 +310,78 @@ class AdminTopicPage(BaseModel):
 
 class AdminStatsCounts(BaseModel):
     articles: int
-    participants: int  # distinct accounts with at least one selection
     selections: int  # selection rows (topics put in a une)
 
 
 class AdminStatsDay(BaseModel):
     date: str  # YYYY-MM-DD, UTC (first key, as in the contract)
     articles: int
-    participants: int
     selections: int
+    pool: int | None  # topics in the pool at that date's edition closing (replayed); None before the closing
 
 
 class AdminStats(BaseModel):
     last_24h: AdminStatsCounts
     total: AdminStatsCounts
+    pool_now: int  # topics in the pool right now
     series: list[AdminStatsDay]
+
+
+class AdminPoolAges(BaseModel):
+    lt_1d: int
+    d1_2: int
+    d2_4: int
+    d4_plus: int
+
+
+class AdminPoolDay(BaseModel):
+    edition_date: str  # local date of the closing
+    closes_at: datetime
+    pool: int
+    entered: int  # in the pool at this closing, not at the previous one
+    stayed: int
+    left: int  # in the pool at the previous closing, not at this one
+    ages: AdminPoolAges
+
+
+class AdminPoolAgeRow(BaseModel):
+    bucket: Literal["lt_1d", "d1_2", "d2_4", "d4_plus"]  # < 1 day, 1-2 days, 2-4 days, 4 days and more
+    topics: int
+    avg_articles: float
+    avg_sources: float
+    avg_window_articles: float  # articles dated within the pool window
+    avg_window_sources: float  # distinct media within the pool window
+
+
+class AdminPoolTopic(BaseModel):
+    id: int
+    title: str
+    first_seen_at: datetime
+    age_hours: float
+    article_count: int
+    source_count: int
+    window_articles: int
+    window_sources: int
+    days_in_pool: int  # displayed closings at which it was in the pool
+
+
+class AdminPoolArticle(BaseModel):
+    topic_id: int
+    date: datetime
+    media: str
+    title: str
+    url: str
+
+
+class AdminPool(BaseModel):
+    now: datetime
+    window_hours: int
+    min_sources: int
+    current_size: int
+    days: list[AdminPoolDay]  # oldest first
+    by_age: list[AdminPoolAgeRow]  # current pool
+    oldest: list[AdminPoolTopic]  # current pool, oldest first
+    oldest_articles: list[AdminPoolArticle]  # window articles of the oldest topics
 
 
 class AdminTopicArticle(BaseModel):

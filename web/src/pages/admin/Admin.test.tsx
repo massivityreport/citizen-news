@@ -50,6 +50,7 @@ describe("/admin", () => {
       "Sources",
       "Articles",
       "Sujets",
+      "Bassin",
       "Éditions",
       "Aperçu de la une",
       "Avis",

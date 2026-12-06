@@ -55,7 +55,7 @@ Tous les articles d'un sujet (plusieurs par média), du plus récent au plus anc
 
 ### `GET /api/topics/pool?tab=random|recent|theme&seed=<chaîne>&theme=<clé>` — public
 
-`seed` : 8 à 64 caractères `[A-Za-z0-9_-]`. Sujets du jour = au moins un article dans les `POOL_WINDOW_HOURS` dernières heures (24) **et** au moins 2 médias distincts (règle de regroupement inchangée, `min_sources_for_front`). Réponse (plafond 300 items, pas de pagination) :
+`seed` : 8 à 64 caractères `[A-Za-z0-9_-]`. Sujets du jour = au moins 2 médias distincts (`min_sources_for_front`) parmi les articles datés dans les `POOL_WINDOW_HOURS` dernières heures (24) : un sujet que plus qu'un seul média suit sort du bassin, quel que soit le nombre de médias qui l'ont couvert avant. `article_count` et `source_count` des cartes comptent, eux, tous les articles du sujet. Réponse (plafond 300 items, pas de pagination) :
 
 ```json
 { "edition_date": "2026-11-27", "closes_at": "2026-11-27T16:00:00Z", "open": true, "total": 42, "items": [ { /* TopicCard */ } ],
@@ -251,15 +251,34 @@ Page d'accueil du backoffice. Derrière la session admin (`401` sinon, y compris
 
 ```json
 {
-  "last_24h": {"articles": 12, "participants": 8, "selections": 61},
-  "total":    {"articles": 1830, "participants": 120, "selections": 940},
-  "series": [{"date": "2026-10-29", "articles": 7, "participants": 3, "selections": 22}, …]
+  "last_24h": {"articles": 12, "selections": 61},
+  "total":    {"articles": 1830, "selections": 940},
+  "pool_now": 61,
+  "series": [{"date": "2026-10-29", "articles": 7, "selections": 22, "pool": 98}, …]
 }
 ```
 
-`participants` = comptes distincts ayant au moins une sélection (une une non vide) ; `selections` = lignes de sélection (sujets mis en une). Daté par `selections.created_at` (même fenêtre et mêmes jours UTC que les articles). Plus de `votes` ni de `voters` (V1).
+`selections` = lignes de sélection (sujets mis en une), datées par `selections.created_at` (même fenêtre et mêmes jours UTC que les articles) ; un compte enregistre au plus une une par jour, d'où l'absence d'un compteur de participants distinct. `pool_now` = sujets dans le bassin en ce moment (`eligible_pool`). `pool` = sujets dans le bassin à la clôture de l'édition de cette date (`EDITION_HOUR`, heure locale), **reconstitué avec la règle actuelle** (`pool_history`, articles déjà récupérés à cet instant seulement) ; `null` tant que la clôture du jour n'est pas passée. Plus de `votes` ni de `voters` (V1).
 
 - **Fenêtre « 24 h »** : glissante, `[maintenant − 24 h, maintenant]` (bornes incluses), horloge du serveur (injectable dans les tests).
+
+### Bassin (`GET /api/admin/pool`)
+
+Suivi du bassin, derrière la session admin. Les bassins passés sont **rejoués avec la règle actuelle** (`pool_history`) à chacune des 14 dernières clôtures, avec les seuls articles déjà récupérés à cet instant ; « maintenant » est le bassin réel (`eligible_pool`). Âge d'un sujet = temps écoulé depuis son premier article. Tranches : `lt_1d` (< 1 jour), `d1_2`, `d2_4`, `d4_plus` (4 jours et plus). Nombre de requêtes constant.
+
+```json
+{
+  "now": "…Z", "window_hours": 24, "min_sources": 2, "current_size": 61,
+  "days": [{"edition_date": "2026-12-05", "closes_at": "…Z", "pool": 61, "entered": 48, "stayed": 13, "left": 66,
+            "ages": {"lt_1d": 41, "d1_2": 12, "d2_4": 5, "d4_plus": 3}}],
+  "by_age": [{"bucket": "d4_plus", "topics": 3, "avg_articles": 17.6, "avg_sources": 7.6, "avg_window_articles": 3.3, "avg_window_sources": 2.7}],
+  "oldest": [{"id": 7, "title": "…", "first_seen_at": "…Z", "age_hours": 120.0, "article_count": 16, "source_count": 9,
+              "window_articles": 3, "window_sources": 3, "days_in_pool": 5}],
+  "oldest_articles": [{"topic_id": 7, "date": "…Z", "media": "Le Monde", "title": "…", "url": "https://…"}]
+}
+```
+
+`days` : du plus ancien au plus récent ; `entered` / `stayed` / `left` par rapport à la clôture précédente. `by_age`, `oldest` (25 au plus, les plus anciens d'abord) et `oldest_articles` (articles datés dans la fenêtre des 5 plus anciens) portent sur le bassin actuel ; `window_*` = articles et médias datés dans la fenêtre du bassin ; `days_in_pool` = nombre des 14 clôtures où le sujet était dans le bassin.
 - **Articles** : comptés selon la date d'**ingestion** (`articles.fetched_at`, posée à l'insertion, jamais modifiée), pas la date de publication.
 - **`series`** : exactement 30 entrées, un jour UTC chacune, de J−29 à aujourd'hui **compris** (aujourd'hui est une journée UTC partielle), ordre croissant, jours vides à `0`. Les éléments plus anciens ne figurent pas dans la série mais sont comptés dans `total`.
 - Calculé en base par des requêtes agrégées (nombre constant, quel que soit le volume) ; index `ix_articles_fetched_at` (migration 0008).

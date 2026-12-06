@@ -16,13 +16,14 @@ from sqlalchemy.orm import Session
 from app.db import get_session
 from app.deps import ADMIN_COOKIE, client_ip, clock, require_admin
 from app.schemas import (
-    AdminArticlePage, AdminEditionPage, AdminFeedbackDetail, AdminFeedbackPage, AdminFeedbackReplyRequest, AdminUnreadCount, AdminLoginRequest, AdminPreview, AdminSourceCreate, AdminSourceDeleted, AdminSourceOut, AdminStats, AdminTopicDetail,
+    AdminArticlePage, AdminEditionPage, AdminFeedbackDetail, AdminFeedbackPage, AdminFeedbackReplyRequest, AdminUnreadCount, AdminLoginRequest, AdminPool, AdminPreview, AdminSourceCreate, AdminSourceDeleted, AdminSourceOut, AdminStats, AdminTopicDetail,
     AdminTopicPage, EditionOut,
 )
 from app.services import admin_articles as articles_service
 from app.services import admin_editions as editions_service
 from app.services import admin_feedback as feedback_service
 from app.services import editions as published_editions
+from app.services import admin_pool as pool_service
 from app.services import admin_stats as stats_service
 from app.services import admin_topics as topics_service
 from app.services import admin as service
@@ -89,6 +90,11 @@ def me() -> dict:
 @protected.get("/stats", response_model=AdminStats)
 def get_stats(db: Session = Depends(get_session), now: datetime = Depends(clock)) -> AdminStats:
     return stats_service.stats(db, now)
+
+
+@protected.get("/pool", response_model=AdminPool)
+def get_pool(db: Session = Depends(get_session), now: datetime = Depends(clock)) -> AdminPool:
+    return pool_service.pool_report(db, now)
 
 
 # --- Sources ---
