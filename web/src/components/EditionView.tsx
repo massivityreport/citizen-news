@@ -91,7 +91,7 @@ function LeadTopic({ t, date, mine, level }: { t: EditionTopic; date: string; mi
   );
 }
 
-/** Sujets n° 2 à 10 : image pleine largeur, rang, titre, part des unes, chapeau sur deux lignes. */
+/** Sujets n° 2 à 10 : image pleine largeur, rang, titre, part des unes (et sa barre), chapeau complet. */
 function TopicItem({ t, date, level, mine }: { t: EditionTopic; date: string; level: Level; mine: boolean }) {
   const id = `edition-topic-${date}-${t.rank}`;
   const Heading = level === 2 ? "h2" : "h3";
@@ -115,6 +115,7 @@ function TopicItem({ t, date, level, mine }: { t: EditionTopic; date: string; le
             </span>
             {mine && <Mine short />}
           </p>
+          <Bar proportion={t.proportion} />
         </div>
       </div>
       {t.summary && <p className={styles.miniSummary}>{t.summary}</p>}
@@ -149,7 +150,7 @@ export function MyScoreBox({ score }: { score: MyScore }) {
 
 /**
  * Une publiée, présentée comme un journal : manchette (date, participants, partage), mon retour personnel,
- * le sujet n° 1 en grand, puis les autres, chacun avec son image pleine largeur et son chapeau.
+ * le sujet n° 1 en grand, puis les autres, chacun avec son image pleine largeur, sa barre de soutien et son chapeau complet.
  * `titleLevel` : 1 quand la une est la page (titres des sujets en h2), 2 sous un autre titre (sujets en h3).
  */
 export function EditionView({

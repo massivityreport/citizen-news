@@ -90,7 +90,7 @@
 .miniTitle { margin: 0; font-family: var(--f-serif); font-size: 1.12rem; line-height: 1.22; font-weight: 700; }
 .miniMeta { margin: 0; font-size: .82rem; color: var(--c-muted); display: flex; flex-wrap: wrap; gap: .15rem .5rem; }
 .miniMeta strong { color: var(--c-text); }
-.miniSummary { margin: 0 0 0 2.35rem; font-size: .9rem; line-height: 1.4; color: var(--c-text-soft); display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.miniSummary { margin: 0 0 0 2.35rem; font-size: .9rem; line-height: 1.4; color: var(--c-text-soft); }
 
 @media (min-width: 48rem) {
   .topics { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; background: transparent; }
